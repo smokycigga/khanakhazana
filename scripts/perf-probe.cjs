@@ -1,6 +1,6 @@
 const { chromium } = require("playwright-core");
 
-const BASE = "https://www.cakestyles.in";
+const BASE = "https://www.demo.in";
 const TARGET = process.argv[2] || `${BASE}/menu/product/chocochip-butter-cake-copy`;
 const LABEL = process.argv[3] || "product page";
 const CHROME =

@@ -1,8 +1,8 @@
 const { chromium } = require("playwright-core");
 const fs = require("fs");
 
-const BASE = "https://www.cakestyles.in";
-const OUT = "C:/Users/Gorakhnath Samal/Downloads/cakestyles/.tmp-check";
+const BASE = "https://www.demo.in";
+const OUT = "C:/Users/Gorakhnath Samal/Downloads/demo/.tmp-check";
 fs.mkdirSync(OUT, { recursive: true });
 
 const fails = [];
@@ -146,8 +146,8 @@ const CHROME =
   // --- Admin ----------------------------------------------------------------
   await page.goto(BASE + "/admin/login", { waitUntil: "domcontentloaded", timeout: 90000 });
   await page.waitForLoadState("networkidle", { timeout: 60000 }).catch(() => {});
-  await page.fill("input[type='email']", "owner@cakestyles.test");
-  await page.fill("input[type='password']", "Cakestyles@123");
+  await page.fill("input[type='email']", "owner@demo.test");
+  await page.fill("input[type='password']", "Demo@123");
   await page.click("button[type='submit']");
   await page.waitForTimeout(5000);
   check(!/login/.test(page.url()), "admin login succeeds", page.url().replace(BASE, ""));

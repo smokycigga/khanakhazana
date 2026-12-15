@@ -9,7 +9,7 @@ import { downloadInvoicePdf, downloadInvoicePng, preloadInvoiceRendererWhenIdle 
 import { INVOICE_STATUS_META, PAYMENT_METHOD_LABELS } from "../../lib/meta";
 import { PageHeader, Spinner, Badge, Button, Field, inputCls, Modal } from "../../components/admin/ui";
 import InvoiceLinesEditor from "../../components/admin/InvoiceLinesEditor";
-import CakeStylesLogo from "../../components/public/CakeStylesLogo";
+import DemoLogo from "../../components/public/DemoLogo";
 import { useAuth } from "../../store/AuthContext";
 import { useSettings } from "../../store/SettingsContext";
 
@@ -41,11 +41,13 @@ export default function InvoiceDetail() {
   // concurrent renders and produced five identical error toasts.
   const downloading = useRef(false);
 
-  const warmRenderer = () => {
-    setRendererReady(null);
-    preloadInvoiceRendererWhenIdle().then(setRendererReady);
-  };
-  useEffect(warmRenderer, []);
+  useEffect(() => {
+    let active = true;
+    preloadInvoiceRendererWhenIdle().then((ready) => {
+      if (active) setRendererReady(ready);
+    });
+    return () => { active = false; };
+  }, []);
 
   const load = () => api.get(`/invoices/${id}`)
     .then((r) => {
@@ -238,7 +240,7 @@ export default function InvoiceDetail() {
           <div className="bg-white rounded-2xl border border-wine-100 p-6 overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-6 pb-5 border-b border-wine-100">
               <div className="min-w-0 max-w-[20rem]">
-                <CakeStylesLogo className="h-9 w-auto text-wine-800" />
+                <DemoLogo className="h-9 w-auto text-wine-800" />
                 {store.tagline && <p className="text-[11px] text-cocoa-500 mt-2 leading-snug">{store.tagline}</p>}
                 {[store.address?.line1, store.address?.city, store.address?.pincode].filter(Boolean).length > 0 && (
                   <p className="text-[11px] text-cocoa-500 mt-1 break-words">
@@ -432,6 +434,7 @@ export default function InvoiceDetail() {
             products={products}
             taxLabel={storeTax.label || "Tax"}
             taxPlaceholder={storeTax.enabled ? storeTax.rate : null}
+            taxInclusive={Boolean(invoice.tax?.inclusive)}
           />
           <div className="grid sm:grid-cols-2 gap-3">
             <Field label="Due date">

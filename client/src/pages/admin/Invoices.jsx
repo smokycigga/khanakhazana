@@ -33,11 +33,13 @@ export default function Invoices() {
   // into parallel renders that each raise their own error.
   const inFlight = useRef(new Set());
 
-  const warmRenderer = () => {
-    setRendererReady(null);
-    preloadInvoiceRendererWhenIdle().then(setRendererReady);
-  };
-  useEffect(warmRenderer, []);
+  useEffect(() => {
+    let active = true;
+    preloadInvoiceRendererWhenIdle().then((ready) => {
+      if (active) setRendererReady(ready);
+    });
+    return () => { active = false; };
+  }, []);
 
   const openCreate = () => {
     api.get("/customers").then((r) => setCustomers(r.data.customers)).catch(() => {});
@@ -161,7 +163,7 @@ export default function Invoices() {
             <Button
               variant="outline"
               onClick={() =>
-                downloadFile("/invoices/export.csv", "cakestyles-invoices.csv").catch((error) =>
+                downloadFile("/invoices/export.csv", "demo-invoices.csv").catch((error) =>
                   toast.error(errMsg(error)),
                 )
               }

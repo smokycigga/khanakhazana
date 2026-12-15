@@ -1,9 +1,9 @@
 {
-  "name": "cakestyles",
+  "name": "demo",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Cakestyles — bakery website, ordering, CRM, invoices and business dashboard",
+  "description": "Demo — bakery website, ordering, CRM, invoices and business dashboard",
   "scripts": {
     "dev": "nodemon server/index.js",
     "start": "node server/index.js",

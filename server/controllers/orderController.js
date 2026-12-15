@@ -9,6 +9,11 @@ import Customer from "../models/Customer.js";
 import Setting from "../models/Setting.js";
 import Invoice from "../models/Invoice.js";
 import LoyaltyTransaction from "../models/LoyaltyTransaction.js";
+import Table from "../models/Table.js";
+import Kot from "../models/Kot.js";
+import Captain from "../models/Captain.js";
+import CaptainIncentive from "../models/CaptainIncentive.js";
+import { currentOutletId } from "../models/base.js";
 import {
   ORDER_SOURCES,
   ORDER_STATUSES,
@@ -24,6 +29,8 @@ import { quantitySchema } from "../utils/quantity.js";
 import { syncPaymentToInvoice, cancelInvoiceForCancelledOrder } from "../utils/paymentSync.js";
 import { istDateString, startOfIstDay, istToUtc } from "../utils/dates.js";
 import { notifyOrderPlaced, notifyOrderStatus } from "../utils/notify.js";
+import { restoreStockForOrder, syncStockForOrderStatus } from "../utils/inventory.js";
+import { computeIncentive, netSalesOf } from "../utils/pos.js";
 import {
   calculateEarnPoints,
   calculateTier,
@@ -101,7 +108,7 @@ export const isProductPublic = (product, now = new Date()) =>
 export const hashCheckoutToken = (token) =>
   crypto.createHash("sha256").update(token).digest("hex");
 
-export const priceCatalogItem = (item, product) => {
+export const priceCatalogItem = (item, product, { allowBrowseOnly = false } = {}) => {
   if (!product) throw Object.assign(new Error(`Product ${item.productId} no longer exists`), { status: 400 });
   if (!isProductPublic(product)) {
     throw Object.assign(new Error(`${product.name} is not currently available`), { status: 400 });
@@ -109,7 +116,9 @@ export const priceCatalogItem = (item, product) => {
   if (product.availability !== "active") {
     throw Object.assign(new Error(`${product.name} is currently ${product.availability.replace("_", " ")}`), { status: 400 });
   }
-  if (product.orderability !== "online") {
+  // Browse-only means "not orderable on the website", not "not sellable". A
+  // counter sale is the shop selling its own stock, so it may override this.
+  if (product.orderability !== "online" && !allowBrowseOnly) {
     throw Object.assign(new Error(`${product.name} is browse-only and cannot be ordered online`), { status: 400 });
   }
 
@@ -147,17 +156,19 @@ export const priceCatalogItem = (item, product) => {
     quantity: item.quantity,
     addOns,
     lineTotal: lineTotal({ unitPrice, quantity: item.quantity, addOns }),
+    hsn: product.hsn || "",
+    taxRate: product.taxRate ?? null,
     isCustom: false,
     notes: item.notes || "",
   };
 };
 
-const priceCatalogItems = async (rawItems) => {
+export const priceCatalogItems = async (rawItems, options = {}) => {
   const ids = [...new Set(rawItems.map((item) => item.productId))];
   const products = await Product.find({ _id: { $in: ids } });
   const byId = new Map(products.map((product) => [String(product._id).toLowerCase(), product]));
 
-  return rawItems.map((item) => priceCatalogItem(item, byId.get(item.productId.toLowerCase())));
+  return rawItems.map((item) => priceCatalogItem(item, byId.get(item.productId.toLowerCase()), options));
 };
 
 // B2B pricing: uses b2bPrice instead of retail price. Skips
@@ -269,7 +280,7 @@ export const validateCheckoutPaymentMethod = (method, settings) => {
   }
 };
 
-const findOrCreateCustomer = async ({ name, phone, email, leadSource }) => {
+export const findOrCreateCustomer = async ({ name, phone, email, leadSource }) => {
   const normalized = normalizePhone(phone);
   let customer = await Customer.findOne({ phone: normalized });
   if (!customer) {
@@ -396,6 +407,109 @@ export const awardLoyaltyForCompletedOrder = async (orderId, actor = {}) => {
   return result;
 };
 
+export const releaseOrderTables = async (order) => {
+  if (!order?.dining?.tables?.length) return;
+  await Table.updateMany(
+    {
+      _id: { $in: order.dining.tables },
+      $or: [{ currentOrder: order._id }, { currentOrder: null }],
+    },
+    { $set: { status: "free", currentOrder: null } }
+  );
+};
+
+export const accrueCaptainIncentive = async (order) => {
+  if (!order?.dining?.captain || order.captainIncentiveAccrued) return null;
+  const captain = await Captain.findById(order.dining.captain);
+  let incentive = null;
+  if (captain) {
+    const baseAmount = netSalesOf(order);
+    const amount = computeIncentive({
+      baseAmount,
+      percent: captain.incentivePercent,
+      flat: captain.incentiveFlat,
+    });
+    if (amount > 0) {
+      try {
+        incentive = await CaptainIncentive.create({
+          captain: captain._id,
+          order: order._id,
+          orderNumber: order.orderNumber,
+          baseAmount,
+          percent: captain.incentivePercent,
+          flat: captain.incentiveFlat,
+          amount,
+          status: "accrued",
+          earnedAt: new Date(),
+        });
+      } catch (err) {
+        if (err.code !== 11000) throw err;
+      }
+    }
+  }
+  order.captainIncentiveAccrued = true;
+  await order.save();
+  return incentive;
+};
+
+export const reverseLoyaltyForOrder = async (orderId, actor = {}) => {
+  const candidate = await Order.findById(orderId)
+    .select("customer loyaltyAwarded loyaltyPoints orderNumber");
+  if (!candidate || !candidate.loyaltyAwarded || !(candidate.loyaltyPoints > 0) || !candidate.customer) {
+    return null;
+  }
+
+  const settings = await Setting.getSettings();
+  const loyalty = normalizeLoyaltySettings(settings.loyalty?.toObject?.() || settings.loyalty);
+  const session = await mongoose.startSession();
+  let reversed = 0;
+
+  try {
+    await session.withTransaction(async () => {
+      reversed = 0;
+      const order = await Order.findOne({
+        _id: candidate._id,
+        loyaltyAwarded: true,
+        loyaltyPoints: { $gt: 0 },
+      }).session(session);
+      if (!order) return;
+
+      const pts = order.loyaltyPoints;
+      const customer = await Customer.findById(order.customer).session(session);
+      if (customer) {
+        const currentBalance = Number(customer.pointsBalance) || 0;
+        const newBalance = Math.max(0, currentBalance - pts);
+        const actualDeducted = currentBalance - newBalance;
+        customer.pointsBalance = newBalance;
+        customer.totalEarned = Math.max(0, (Number(customer.totalEarned) || 0) - pts);
+        customer.tier = calculateTier(customer.totalEarned, loyalty.tierThresholds);
+        await customer.save({ session });
+
+        if (actualDeducted > 0) {
+          await LoyaltyTransaction.create([{
+            customer: customer._id,
+            type: "adjust",
+            points: -actualDeducted,
+            balanceAfter: customer.pointsBalance,
+            order: order._id,
+            note: `Points reversed for cancelled/refunded order ${order.orderNumber}`,
+            actor,
+          }], { session });
+        }
+        reversed = actualDeducted;
+      }
+
+      order.loyaltyAwarded = false;
+      order.loyaltyPoints = 0;
+      await order.save({ session });
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  return reversed;
+};
+
 // ---- Public endpoints -----------------------------------------------------
 
 export const checkout = [validate(checkoutSchema), async (req, res) => {
@@ -475,6 +589,13 @@ export const checkout = [validate(checkoutSchema), async (req, res) => {
   }
 
   await notifyOrderPlaced(order);
+  if (!isOnline) {
+    try {
+      await syncStockForOrderStatus(order, "pending_payment", { name: customer.name });
+    } catch (err) {
+      console.error("Stock sync failed for checkout order", order.orderNumber, err.message);
+    }
+  }
   const publicOrder = order.toObject();
   delete publicOrder.checkoutToken;
   res.status(201).json({ order: publicOrder, checkoutToken });
@@ -497,6 +618,7 @@ export const track = async (req, res) => {
 
 export const list = [protect, requirePerm("orders:read"), async (req, res) => {
   const filter = {};
+  if (currentOutletId()) filter.outlet = currentOutletId();
   if (req.query.status) filter.status = req.query.status;
   if (req.query.source) filter.source = req.query.source;
   if (req.query.paymentStatus) filter["payment.status"] = req.query.paymentStatus;
@@ -581,15 +703,29 @@ export const updateStatus = [protect, requirePerm("orders:write"), validate(stat
   });
   await order.save();
 
-  // A cancelled order's invoice must stop chasing the customer.
+  // A cancelled or refunded order's invoice must stop chasing the customer.
   let invoiceNote = "";
-  if (req.body.status === "cancelled") {
+  if (["cancelled", "refunded"].includes(req.body.status)) {
     const { cancelled, needsAttention } = await cancelInvoiceForCancelledOrder(order);
     if (cancelled) invoiceNote = ` Invoice ${cancelled} cancelled with it.`;
     if (needsAttention) invoiceNote = ` Invoice ${needsAttention} has payments recorded and was left open — refund it manually.`;
+
+    await releaseOrderTables(order);
+
+    if (order.loyaltyAwarded && order.loyaltyPoints > 0) {
+      await reverseLoyaltyForOrder(order._id, {
+        userId: req.user._id,
+        name: req.user.name,
+      });
+      order.loyaltyAwarded = false;
+      order.loyaltyPoints = 0;
+    }
   }
 
   if (req.body.status === "completed") {
+    await releaseOrderTables(order);
+    await accrueCaptainIncentive(order);
+
     const award = await awardLoyaltyForCompletedOrder(order._id, {
       userId: req.user._id,
       name: req.user.name,
@@ -604,9 +740,29 @@ export const updateStatus = [protect, requirePerm("orders:write"), validate(stat
     req, action: "order.status", entity: "Order", entityId: order._id,
     before, after: { status: order.status }, fields: ["status"], meta: order.orderNumber + invoiceNote,
   });
+
+  // Confirming commits ingredients to the kitchen; cancelling puts them back.
+  // Never allowed to fail the status change — a stock hiccup must not strand an
+  // order mid-workflow, so the failure is logged and surfaced in the response.
+  let stockNote = "";
+  try {
+    const stock = await syncStockForOrderStatus(order, before.status, {
+      userId: req.user._id,
+      name: req.user.name,
+    });
+    if (stock.action === "deduct" && stock.deducted) {
+      stockNote = ` ${stock.deducted} ingredient(s) deducted from stock.`;
+    } else if (stock.action === "restore" && stock.restored) {
+      stockNote = ` ${stock.restored} ingredient(s) returned to stock.`;
+    }
+  } catch (err) {
+    console.error("Stock sync failed for order", order.orderNumber, err.message);
+    stockNote = " Stock could not be updated — check the inventory screen.";
+  }
+
   await notifyOrderStatus(order, req.body.status);
 
-  res.json({ order, invoiceNote: invoiceNote.trim() || undefined });
+  res.json({ order, invoiceNote: invoiceNote.trim() || undefined, stockNote: stockNote.trim() || undefined });
 }];
 
 const paymentSchema = z.object({
@@ -619,32 +775,60 @@ const paymentSchema = z.object({
 
 // Records deposits/advances and balance payments (PRD §10.4, §13.2).
 export const recordPayment = [protect, requirePerm("finance:write"), validate(paymentSchema), async (req, res) => {
-  const order = await Order.findById(req.params.id);
-  if (!order) return res.status(404).json({ message: "Order not found" });
+  if (req.body.paidAt && Number.isNaN(new Date(req.body.paidAt).getTime())) {
+    return res.status(400).json({ message: "Invalid payment date" });
+  }
 
   const amount = round2(req.body.amount);
-  if (order.amountPaid + amount > order.grandTotal + 0.001) {
-    return res.status(400).json({ message: `Payment exceeds balance due (₹${round2(order.grandTotal - order.amountPaid)})` });
+  const session = await mongoose.startSession();
+  let order;
+  let previousStatus;
+
+  try {
+    await session.withTransaction(async () => {
+      order = await Order.findById(req.params.id).session(session);
+      if (!order) {
+        throw Object.assign(new Error("Order not found"), { status: 404 });
+      }
+      if (["cancelled", "refunded"].includes(order.status)) {
+        throw Object.assign(new Error(`Cannot record payment on a ${order.status} order`), { status: 400 });
+      }
+
+      previousStatus = order.status;
+      const currentPaid = round2(order.amountPaid || 0);
+      const grandTotal = round2(order.grandTotal || 0);
+      if (round2(currentPaid + amount) > grandTotal + 0.001) {
+        throw Object.assign(
+          new Error(`Payment exceeds balance due (₹${round2(grandTotal - currentPaid)})`),
+          { status: 400 }
+        );
+      }
+
+      order.payment.payments.push({
+        amount,
+        method: req.body.method,
+        ref: req.body.ref || "",
+        note: req.body.note || "",
+        paidAt: req.body.paidAt ? new Date(req.body.paidAt) : new Date(),
+        recordedBy: { userId: req.user._id, name: req.user.name },
+      });
+      order.amountPaid = sumPayments(order.payment.payments);
+      order.payment.status = paymentStatusFor(grandTotal, order.amountPaid);
+
+      // A paid order awaiting payment confirmation becomes confirmed.
+      if (order.status === "pending_payment" && order.payment.status === "paid") {
+        order.status = "confirmed";
+        order.statusHistory.push({ status: "confirmed", by: { userId: req.user._id, name: req.user.name }, note: "Payment received" });
+      }
+
+      await order.save({ session });
+    });
+  } catch (err) {
+    if (err?.status) return res.status(err.status).json({ message: err.message });
+    throw err;
+  } finally {
+    await session.endSession();
   }
-
-  order.payment.payments.push({
-    amount,
-    method: req.body.method,
-    ref: req.body.ref || "",
-    note: req.body.note || "",
-    paidAt: req.body.paidAt ? new Date(req.body.paidAt) : new Date(),
-    recordedBy: { userId: req.user._id, name: req.user.name },
-  });
-  order.amountPaid = sumPayments(order.payment.payments);
-  order.payment.status = paymentStatusFor(order.grandTotal, order.amountPaid);
-
-  // A paid order awaiting payment confirmation becomes confirmed.
-  if (order.status === "pending_payment" && order.payment.status === "paid") {
-    order.status = "confirmed";
-    order.statusHistory.push({ status: "confirmed", by: { userId: req.user._id, name: req.user.name }, note: "Payment received" });
-  }
-
-  await order.save();
 
   // Money on the order is money on its invoice. Without this the invoice kept
   // showing the old balance and the customer was chased for what they paid.
@@ -661,6 +845,19 @@ export const recordPayment = [protect, requirePerm("finance:write"), validate(pa
     req, action: "order.payment", entity: "Order", entityId: order._id,
     meta: `${order.orderNumber}: ₹${amount} via ${req.body.method}`,
   });
+
+  // A deposit that completes payment moves the order to confirmed, which is
+  // when the kitchen is committed — so stock has to move with it.
+  if (order.status !== previousStatus) {
+    try {
+      await syncStockForOrderStatus(order, previousStatus, {
+        userId: req.user._id,
+        name: req.user.name,
+      });
+    } catch (err) {
+      console.error("Stock sync failed for order", order.orderNumber, err.message);
+    }
+  }
 
   res.json({ order });
 }];
@@ -704,16 +901,19 @@ export const createManual = [protect, requirePerm("orders:write"), validate(manu
 
   const pricedCatalog = await priceCatalogItems(catalogItems);
   const pricedB2b = b2bItems.length > 0 ? await priceB2bCatalogItems(b2bItems) : [];
-  const pricedCustom = customItems.map((i) => ({
-    name: i.name,
-    variantName: "",
-    unitPrice: i.unitPrice,
-    quantity: i.quantity,
-    addOns: [],
-    lineTotal: lineTotal(i),
-    isCustom: true,
-    notes: i.notes || "",
-  }));
+  const pricedCustom = customItems.map((i) => {
+    const unitPrice = round2(i.unitPrice);
+    return {
+      name: i.name,
+      variantName: "",
+      unitPrice,
+      quantity: i.quantity,
+      addOns: [],
+      lineTotal: lineTotal({ unitPrice, quantity: i.quantity }),
+      isCustom: true,
+      notes: i.notes || "",
+    };
+  });
 
   const items = [...pricedCatalog, ...pricedB2b, ...pricedCustom];
   // Staff orders are the same records as website orders, so they carry the same
@@ -736,18 +936,19 @@ export const createManual = [protect, requirePerm("orders:write"), validate(manu
 
   const depositPayments = [];
   let amountPaid = 0;
-  if (body.deposit && body.deposit.amount > 0) {
-    if (body.deposit.amount > totals.grandTotal + 0.001) {
+  const depositAmount = round2(body.deposit?.amount || 0);
+  if (body.deposit && depositAmount > 0) {
+    if (depositAmount > totals.grandTotal + 0.001) {
       return res.status(400).json({ message: "Deposit exceeds order total" });
     }
     depositPayments.push({
-      amount: body.deposit.amount,
+      amount: depositAmount,
       method: body.deposit.method,
       ref: body.deposit.ref || "",
       note: "Deposit/advance at order creation",
       recordedBy: { userId: req.user._id, name: req.user.name },
     });
-    amountPaid = body.deposit.amount;
+    amountPaid = depositAmount;
   }
 
   const order = await Order.create({
@@ -777,22 +978,67 @@ export const createManual = [protect, requirePerm("orders:write"), validate(manu
   });
 
   await writeAudit({ req, action: "order.createManual", entity: "Order", entityId: order._id, meta: order.orderNumber });
+
+  // Manual orders are born confirmed, so the stock draw happens here rather
+  // than on a later status change.
+  try {
+    await syncStockForOrderStatus(order, "pending_payment", {
+      userId: req.user._id,
+      name: req.user.name,
+    });
+  } catch (err) {
+    console.error("Stock sync failed for manual order", order.orderNumber, err.message);
+  }
+
   res.status(201).json({ order });
 }];
 
-// Hard-deletes any order. Deleting the order also removes its linked invoice
-// (so no orphaned financial document survives) and the loyalty transactions
-// that referenced it, keeping the ledger free of dangling links.
+// Hard-deletes any order and cleans up its side effects (stock, tables, KOTs,
+// unpaid captain incentives, linked invoice, and earned loyalty points).
 export const remove = [protect, requirePerm("orders:write"), async (req, res) => {
   const order = await Order.findById(req.params.id);
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const before = order.toObject();
+  const actor = { userId: req.user._id, name: req.user.name };
+
+  try {
+    await restoreStockForOrder(order, actor);
+  } catch (err) {
+    console.error("Stock restore failed on order delete", order.orderNumber, err.message);
+  }
+
+  await Table.updateMany(
+    { currentOrder: order._id },
+    { $set: { status: "free", currentOrder: null } }
+  );
+  await Kot.deleteMany({ order: order._id });
+  await CaptainIncentive.deleteMany({ order: order._id, status: { $ne: "paid" } });
 
   if (order.invoice) {
     await Invoice.deleteOne({ _id: order.invoice });
   }
+
   if (order.customer) {
+    const earnedTxs = await LoyaltyTransaction.find({
+      order: order._id,
+      customer: order.customer,
+      type: { $in: ["earn", "adjust"] },
+    }).lean();
+    const netEarned = earnedTxs.reduce((sum, tx) => sum + (Number(tx.points) || 0), 0);
+    if (netEarned > 0) {
+      const [customer, settings] = await Promise.all([
+        Customer.findById(order.customer),
+        Setting.getSettings(),
+      ]);
+      if (customer) {
+        const loyalty = normalizeLoyaltySettings(settings.loyalty?.toObject?.() || settings.loyalty);
+        customer.pointsBalance = Math.max(0, (Number(customer.pointsBalance) || 0) - netEarned);
+        customer.totalEarned = Math.max(0, (Number(customer.totalEarned) || 0) - netEarned);
+        customer.tier = calculateTier(customer.totalEarned, loyalty.tierThresholds);
+        await customer.save();
+      }
+    }
     await LoyaltyTransaction.deleteMany({ order: order._id, customer: order.customer });
   } else {
     await LoyaltyTransaction.deleteMany({ order: order._id });

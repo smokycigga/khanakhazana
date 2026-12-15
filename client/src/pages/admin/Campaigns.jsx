@@ -3,6 +3,7 @@ import { Download, Mail, Pencil, Plus, RefreshCw, Send, UsersRound } from "lucid
 import toast from "react-hot-toast";
 import api, { errMsg } from "../../lib/api";
 import { fmtDate } from "../../lib/format";
+import { useAuth } from "../../store/AuthContext";
 import {
   Badge,
   Button,
@@ -48,6 +49,8 @@ const campaignRecipients = (campaign) => campaign?.recipients || [];
 const displayStatus = (value, meta) => meta[value]?.label || String(value || "draft").replaceAll("_", " ");
 
 export default function Campaigns() {
+  const { can } = useAuth();
+  const writable = can("customers:write");
   const [campaigns, setCampaigns] = useState(null);
   const [selectedId, setSelectedId] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
@@ -184,7 +187,7 @@ export default function Campaigns() {
       <PageHeader
         title="Campaigns"
         subtitle="Build targeted customer lists and track every follow-up"
-        actions={<Button onClick={openCreate}><Plus className="h-4 w-4" /> New Campaign</Button>}
+        actions={writable && <Button onClick={openCreate}><Plus className="h-4 w-4" /> New Campaign</Button>}
       />
 
       {!campaigns ? (
@@ -235,9 +238,13 @@ export default function Campaigns() {
                     {selected.content && <p className="mt-1 max-w-2xl whitespace-pre-line text-sm text-cocoa-400">{selected.content}</p>}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="ghost" onClick={() => openEdit(selected)}><Pencil className="h-4 w-4" /> Edit</Button>
+                    {writable && (
+                      <Button variant="ghost" onClick={() => openEdit(selected)}><Pencil className="h-4 w-4" /> Edit</Button>
+                    )}
                     <Button variant="outline" disabled={exporting || recipients.length === 0} onClick={exportCsv}><Download className="h-4 w-4" /> {exporting ? "Exporting…" : "Export CSV"}</Button>
-                    <Button disabled={building} onClick={buildRecipients}><RefreshCw className={`h-4 w-4 ${building ? "animate-spin" : ""}`} /> {building ? "Building…" : recipients.length ? "Rebuild recipients" : "Build recipients"}</Button>
+                    {writable && (
+                      <Button disabled={building} onClick={buildRecipients}><RefreshCw className={`h-4 w-4 ${building ? "animate-spin" : ""}`} /> {building ? "Building…" : recipients.length ? "Rebuild recipients" : "Build recipients"}</Button>
+                    )}
                   </div>
                 </div>
 
@@ -292,15 +299,17 @@ export default function Campaigns() {
                           <Td label="Status">
                             <div className="flex items-center gap-2">
                               <Badge className={meta.color}>{meta.label}</Badge>
-                              <select
-                                value={status}
-                                disabled={updatingRecipient === recipient._id}
-                                onChange={(event) => updateRecipient(recipient._id, event.target.value)}
-                                className="rounded-lg border border-wine-100 bg-white px-2 py-1 text-xs text-cocoa-600 focus:border-wine-400 focus:outline-none disabled:opacity-50"
-                                aria-label={`Update status for ${recipient.name || customer.name || "recipient"}`}
-                              >
-                                {Object.entries(RECIPIENT_STATUS).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
-                              </select>
+                              {writable && (
+                                <select
+                                  value={status}
+                                  disabled={updatingRecipient === recipient._id}
+                                  onChange={(event) => updateRecipient(recipient._id, event.target.value)}
+                                  className="rounded-lg border border-wine-100 bg-white px-2 py-1 text-xs text-cocoa-600 focus:border-wine-400 focus:outline-none disabled:opacity-50"
+                                  aria-label={`Update status for ${recipient.name || customer.name || "recipient"}`}
+                                >
+                                  {Object.entries(RECIPIENT_STATUS).map(([value, option]) => <option key={value} value={value}>{option.label}</option>)}
+                                </select>
+                              )}
                             </div>
                           </Td>
                           <Td className="whitespace-nowrap text-xs text-cocoa-400" label="Updated">{fmtDate(recipient.updatedAt || recipient.contactedAt)}</Td>

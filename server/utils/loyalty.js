@@ -33,7 +33,8 @@ export const normalizeLoyaltySettings = (settings = {}) => ({
 export const calculateEarnPoints = (rupees, earnPerRupee = DEFAULT_LOYALTY_SETTINGS.earnPerRupee) => {
   const amount = finiteNonNegative(rupees, 0);
   const rate = finiteNonNegative(earnPerRupee, 0);
-  return Math.floor(amount * rate + Number.EPSILON);
+  // Normalize binary float noise (e.g. 100 * 0.29 = 28.999999999999996) before flooring.
+  return Math.floor(Number((amount * rate).toFixed(6)));
 };
 
 export const calculateRedemptionValue = (
@@ -42,7 +43,7 @@ export const calculateRedemptionValue = (
 ) => {
   const validPoints = Math.max(0, Math.floor(finiteNonNegative(points, 0)));
   const value = finiteNonNegative(redemptionValue, 0);
-  return Math.round((validPoints * value + Number.EPSILON) * 100) / 100;
+  return Math.round(Number((validPoints * value).toFixed(6)) * 100) / 100;
 };
 
 export const calculateTier = (totalEarned, tierThresholds = DEFAULT_LOYALTY_SETTINGS.tierThresholds) => {

@@ -21,30 +21,33 @@ export default function ProductPicker({ products, label, emptyLabel, emptyAction
 
   const results = useMemo(() => filterBySearch(products, query), [products, query]);
 
+  // Focus the box the moment the panel opens: the whole point is to type.
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [open]);
+
+  const setPanelOpen = (nextOpen) => {
+    setOpen(nextOpen);
+    if (nextOpen) setCursor(0);
+    else setQuery("");
+  };
+
   // Close on outside click — a click elsewhere means the user moved on.
   useEffect(() => {
     if (!open) return;
     const onDown = (event) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target)) setOpen(false);
+      if (wrapRef.current && !wrapRef.current.contains(event.target)) setPanelOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
-  // Focus the box the moment the panel opens: the whole point is to type.
-  useEffect(() => {
-    if (open) {
-      setCursor(0);
-      const id = requestAnimationFrame(() => inputRef.current?.focus());
-      return () => cancelAnimationFrame(id);
-    }
-    setQuery("");
-  }, [open]);
-
   const choose = (product) => {
     if (!product) return;
     onPick(product);
-    setOpen(false);
+    setPanelOpen(false);
   };
 
   const onKeyDown = (event) => {
@@ -59,7 +62,7 @@ export default function ProductPicker({ products, label, emptyLabel, emptyAction
       choose(results[cursor]);
     } else if (event.key === "Escape") {
       event.preventDefault();
-      setOpen(false);
+      setPanelOpen(false);
     }
   };
 
@@ -68,7 +71,7 @@ export default function ProductPicker({ products, label, emptyLabel, emptyAction
       <button
         type="button"
         disabled={disabled}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setPanelOpen(!open)}
         aria-haspopup="listbox"
         aria-expanded={open}
         className="inline-flex items-center gap-1.5 border border-wine-100 rounded-xl px-3 py-2 text-sm bg-white text-cocoa-700 hover:bg-wine-50 disabled:opacity-50 disabled:cursor-not-allowed"

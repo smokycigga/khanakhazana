@@ -8,6 +8,7 @@ import { useCart } from "../store/CartContext";
 import { useSettings } from "../store/SettingsContext";
 import { useFulfilment } from "../store/FulfilmentContext";
 import { inr } from "../lib/format";
+import { orderTotalsPreview } from "../lib/invoiceTotals";
 
 const METHOD_LABELS = { razorpay: "Pay online with Razorpay", upi: "UPI on pickup / delivery", cash: "Cash on pickup / delivery", bank_transfer: "Bank transfer", card: "Card" };
 const inputClass = "mt-1.5 w-full rounded-xl border border-wine-100 bg-white px-4 py-3 text-sm outline-none transition focus:border-wine-400 focus:ring-2 focus:ring-wine-100";
@@ -22,6 +23,9 @@ export default function Checkout() {
   const [instructions, setInstructions] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("upi");
   const [submitting, setSubmitting] = useState(false);
+  // Holds a pending_payment order if the Razorpay modal is dismissed so retrying
+  // "Pay now" reuses the existing order rather than creating duplicates.
+  const [pendingPaymentOrder, setPendingPaymentOrder] = useState(null);
 
   const methods = useMemo(() => {
     const available = [];
@@ -43,8 +47,12 @@ export default function Checkout() {
         ? flatFee
         : Math.ceil(Number(address.distanceKm) || 0) * 18
     : 0;
-  const tax = settings?.tax?.enabled && !settings.tax.inclusive ? (totalPrice * settings.tax.rate) / 100 : 0;
-  const total = totalPrice + deliveryFee + tax;
+  const { taxTotal: tax, grandTotal: total } = orderTotalsPreview({
+    subtotal: totalPrice,
+    deliveryFee,
+    taxRate: settings?.tax?.enabled ? settings.tax.rate : 0,
+    taxInclusive: Boolean(settings?.tax?.inclusive),
+  });
 
   if (cart.length === 0) return <div className="mx-auto max-w-xl px-4 py-24 text-center"><ShoppingBag className="mx-auto h-10 w-10 text-wine-500" /><h1 className="mt-4 font-display text-3xl font-semibold text-wine-800">Nothing to check out</h1><Link to="/menu" className="mt-6 inline-block rounded-full bg-wine-700 px-6 py-3 text-sm font-semibold text-white">Browse menu</Link></div>;
 
@@ -65,24 +73,33 @@ export default function Checkout() {
         specialInstructions: instructions || undefined,
         paymentMethod: selectedPayment,
       };
-      const { data } = await api.post("/orders", body);
-      const order = data.order;
+      let order = pendingPaymentOrder?.order;
+      let checkoutToken = pendingPaymentOrder?.checkoutToken;
+
+      if (!order || selectedPayment !== "razorpay") {
+        const { data } = await api.post("/orders", body);
+        order = data.order;
+        checkoutToken = data.checkoutToken;
+        if (selectedPayment === "razorpay") {
+          setPendingPaymentOrder({ order, checkoutToken });
+        }
+      }
 
       if (selectedPayment === "razorpay") {
         const Razorpay = await loadRazorpay();
-        const payment = await api.post("/payment/create-order", { orderId: order._id, checkoutToken: data.checkoutToken });
+        const payment = await api.post("/payment/create-order", { orderId: order._id, checkoutToken });
         await new Promise((resolve, reject) => {
           const razorpay = new Razorpay({
             key: payment.data.keyId,
             amount: payment.data.amount,
             currency: "INR",
-            name: settings?.store?.name || "Cakestyles",
+            name: settings?.store?.name || "Demo",
             description: `Order ${order.orderNumber}`,
             order_id: payment.data.rpOrderId,
             prefill: { name: form.name, contact: form.phone, email: form.email },
             theme: { color: "#6d2141" },
             handler: async (response) => {
-              try { await api.post("/payment/verify", { orderId: order._id, checkoutToken: data.checkoutToken, ...response }); resolve(); }
+              try { await api.post("/payment/verify", { orderId: order._id, checkoutToken, ...response }); resolve(); }
               catch (error) { reject(error); }
             },
             modal: { ondismiss: () => reject(new Error("Payment cancelled")) },
@@ -91,6 +108,7 @@ export default function Checkout() {
         });
       }
 
+      setPendingPaymentOrder(null);
       clearCart();
       navigate(`/order-confirmed/${order.orderNumber}?phone=${encodeURIComponent(form.phone.trim())}`, { state: { order } });
     } catch (error) {
@@ -118,7 +136,7 @@ export default function Checkout() {
 
       <section className="py-5"><h2 className="mb-3 text-sm font-semibold text-cocoa-900">Payment method</h2><div className="space-y-2">{methods.map((method) => <label key={method} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm ${selectedPayment === method ? "border-wine-600 bg-wine-50" : "border-wine-100 bg-white"}`}><input type="radio" checked={selectedPayment === method} onChange={() => setPaymentMethod(method)} className="accent-wine-700" />{METHOD_LABELS[method] || method}</label>)}</div></section>
 
-      <section className="mt-8 border-t border-wine-100 pt-5"><div className="space-y-2 text-sm text-cocoa-500"><div className="flex justify-between"><span>Items</span><span>{inr(totalPrice)}</span></div>{tax > 0 && <div className="flex justify-between"><span>{settings.tax.label}</span><span>{inr(tax)}</span></div>}{type === "delivery" && <div className="flex justify-between"><span>Delivery</span><span>{deliveryFee ? inr(deliveryFee) : "Free"}</span></div>}</div><div className="mt-4 flex justify-between text-xl font-semibold text-cocoa-900"><span>To pay</span><span>{inr(total)}</span></div><button onClick={submit} disabled={submitting} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-semibold text-white disabled:opacity-60">{submitting && <Loader2 className="h-4 w-4 animate-spin" />}{selectedPayment === "razorpay" ? "Pay now" : "Place order"}</button></section>
+      <section className="mt-8 border-t border-wine-100 pt-5"><div className="space-y-2 text-sm text-cocoa-500"><div className="flex justify-between"><span>Items</span><span>{inr(totalPrice)}</span></div>{settings?.tax?.enabled && <div className="flex justify-between"><span>{settings.tax.label}{settings.tax.rate ? ` (${settings.tax.rate}%)` : ""}</span><span>{settings.tax.inclusive ? `Included (${inr(tax)})` : inr(tax)}</span></div>}{type === "delivery" && <div className="flex justify-between"><span>Delivery</span><span>{deliveryFee ? inr(deliveryFee) : "Free"}</span></div>}</div><div className="mt-4 flex justify-between text-xl font-semibold text-cocoa-900"><span>To pay</span><span>{inr(total)}</span></div><button onClick={submit} disabled={submitting} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-semibold text-white disabled:opacity-60">{submitting && <Loader2 className="h-4 w-4 animate-spin" />}{selectedPayment === "razorpay" ? "Pay now" : "Place order"}</button></section>
     </div>
   );
 }

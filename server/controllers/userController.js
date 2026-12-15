@@ -2,24 +2,41 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 
 import User from "../models/User.js";
+import Outlet from "../models/Outlet.js";
 import { ROLES } from "../config/constants.js";
 import { protect, requirePerm } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { writeAudit } from "../utils/audit.js";
 
+const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, "must be a valid id");
+
 const createSchema = z.object({
-  name: z.string().min(1),
-  email: z.string().email(),
+  name: z.string().trim().min(1),
+  email: z.string().trim().email(),
   password: z.string().min(8),
   role: z.enum(ROLES),
+  outlets: z.array(objectIdSchema).optional(),
+  defaultOutlet: objectIdSchema.nullable().optional(),
+  monthlySalary: z.number().min(0).optional(),
 });
 
 const updateSchema = z.object({
-  name: z.string().min(1).optional(),
+  name: z.string().trim().min(1).optional(),
   role: z.enum(ROLES).optional(),
   active: z.boolean().optional(),
   password: z.string().min(8).optional(),
+  outlets: z.array(objectIdSchema).optional(),
+  defaultOutlet: objectIdSchema.nullable().optional(),
+  monthlySalary: z.number().min(0).optional(),
 });
+
+const outletsBelongToTenant = async (outlets, defaultOutlet) => {
+  const ids = new Set(outlets || []);
+  if (defaultOutlet) ids.add(defaultOutlet);
+  if (ids.size === 0) return true;
+  const count = await Outlet.countDocuments({ _id: { $in: [...ids] } });
+  return count === ids.size;
+};
 
 export const listUsers = [protect, requirePerm("users:manage"), async (req, res) => {
   const users = await User.find().sort({ createdAt: 1 });
@@ -32,19 +49,38 @@ export const listAssignableUsers = [protect, requirePerm("customers:read"), asyn
 }];
 
 export const createUser = [protect, requirePerm("users:manage"), validate(createSchema), async (req, res) => {
-  const { name, email, password, role } = req.body;
+  const { name, email, password, role, outlets, defaultOutlet, monthlySalary } = req.body;
+  const normalisedEmail = email.toLowerCase();
 
-  const exists = await User.findOne({ email: email.toLowerCase() });
+  // Email is globally unique across the platform, so this check must not be
+  // limited to the current business.
+  const exists = await User.findOne({ email: normalisedEmail }).setOptions({ skipTenant: true });
   if (exists) {
     return res.status(409).json({ message: "A user with this email already exists" });
   }
 
-  const user = await User.create({
-    name,
-    email,
-    role,
-    passwordHash: await bcrypt.hash(password, 10),
-  });
+  const uniqueOutlets = outlets ? [...new Set(outlets)] : undefined;
+  if (!(await outletsBelongToTenant(uniqueOutlets, defaultOutlet))) {
+    return res.status(400).json({ message: "One or more outlets do not belong to this business" });
+  }
+
+  let user;
+  try {
+    user = await User.create({
+      name,
+      email: normalisedEmail,
+      role,
+      passwordHash: await bcrypt.hash(password, 10),
+      ...(uniqueOutlets !== undefined ? { outlets: uniqueOutlets } : {}),
+      ...(defaultOutlet !== undefined ? { defaultOutlet } : {}),
+      ...(monthlySalary !== undefined ? { monthlySalary } : {}),
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ message: "A user with this email already exists" });
+    }
+    throw err;
+  }
 
   await writeAudit({ req, action: "user.create", entity: "User", entityId: user._id });
 
@@ -65,12 +101,27 @@ export const updateUser = [protect, requirePerm("users:manage"), validate(update
     return res.status(400).json({ message: "You cannot deactivate your own account" });
   }
 
-  if (req.body.name) user.name = req.body.name;
-  if (req.body.role) user.role = req.body.role;
+  const uniqueOutlets = req.body.outlets ? [...new Set(req.body.outlets)] : undefined;
+  if (!(await outletsBelongToTenant(uniqueOutlets, req.body.defaultOutlet))) {
+    return res.status(400).json({ message: "One or more outlets do not belong to this business" });
+  }
+
+  if (req.body.name !== undefined) user.name = req.body.name;
+  if (req.body.role !== undefined) user.role = req.body.role;
   if (req.body.active != null) user.active = req.body.active;
   if (req.body.password) user.passwordHash = await bcrypt.hash(req.body.password, 10);
+  if (uniqueOutlets !== undefined) user.outlets = uniqueOutlets;
+  if (req.body.defaultOutlet !== undefined) user.defaultOutlet = req.body.defaultOutlet;
+  if (req.body.monthlySalary !== undefined) user.monthlySalary = req.body.monthlySalary;
 
-  await user.save();
+  try {
+    await user.save();
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ message: "A user with this email already exists" });
+    }
+    throw err;
+  }
 
   await writeAudit({
     req,
@@ -79,7 +130,7 @@ export const updateUser = [protect, requirePerm("users:manage"), validate(update
     entityId: user._id,
     before,
     after: user.toSafeJSON(),
-    fields: ["name", "role", "active"],
+    fields: ["name", "role", "active", "outlets", "defaultOutlet", "monthlySalary"],
   });
 
   res.json({ user: user.toSafeJSON() });

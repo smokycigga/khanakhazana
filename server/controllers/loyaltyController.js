@@ -27,7 +27,8 @@ const redemptionSchema = z.object({
 const actorFor = (user) => ({ userId: user._id, name: user.name });
 
 const validCustomerId = (req, res) => {
-  if (mongoose.isValidObjectId(req.params.customerId)) return true;
+  const id = req.params.customerId;
+  if (typeof id === "string" && /^[a-f\d]{24}$/i.test(id) && mongoose.isValidObjectId(id)) return true;
   res.status(400).json({ message: "Invalid customer id" });
   return false;
 };
@@ -60,6 +61,12 @@ export const getHistory = [protect, requirePerm("customers:read"), async (req, r
   const customer = await Customer.findById(req.params.customerId).select("_id");
   if (!customer) return res.status(404).json({ message: "Customer not found" });
 
+  if (req.query.limit !== undefined) {
+    const parsed = Number(req.query.limit);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      return res.status(400).json({ message: "Invalid limit" });
+    }
+  }
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
   const history = await LoyaltyTransaction.find({ customer: customer._id })
     .populate("order", "orderNumber")

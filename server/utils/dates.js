@@ -16,7 +16,7 @@ export const istToUtc = (dateStr, time = "00:00") => {
 
 export const startOfIstDay = (dateStr) => istToUtc(dateStr, "00:00");
 
-export const endOfIstDay = (dateStr) => istToUtc(dateStr, "23:59");
+export const endOfIstDay = (dateStr) => new Date(startOfIstDay(dateStr).getTime() + 86400000 - 1);
 
 // Adds N IST calendar days to a "YYYY-MM-DD" string.
 export const addDaysIst = (dateStr, n) => {

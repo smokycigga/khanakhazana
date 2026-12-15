@@ -34,7 +34,7 @@ export default function ProductDetail() {
         setQuantity(1);
         setNotes("");
         setAdded(false);
-        document.title = `${nextProduct.name} — Cakestyles`;
+        document.title = `${nextProduct.name} — Demo`;
       })
       .catch(() => setLoaded({ slug, product: null, error: "This item is no longer available." }));
   }, [slug]);

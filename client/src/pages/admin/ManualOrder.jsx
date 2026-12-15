@@ -132,6 +132,12 @@ export default function ManualOrder() {
       return toast.error("Enter new customer name and phone");
     }
     if (lines.length === 0) return toast.error("Add at least one item");
+    if (
+      fulfilment.type === "delivery" &&
+      (!fulfilment.line1?.trim() || !fulfilment.city?.trim() || !fulfilment.pincode?.trim())
+    ) {
+      return toast.error("Enter delivery address, city, and pincode");
+    }
 
     const items = lines.map((l) =>
       l.isCustom
@@ -155,8 +161,14 @@ export default function ManualOrder() {
           type: fulfilment.type,
           date: fulfilment.date,
           slot: fulfilment.slot || undefined,
-          ...(fulfilment.type === "delivery" && fulfilment.line1
-            ? { address: { line1: fulfilment.line1, city: fulfilment.city, pincode: fulfilment.pincode } }
+          ...(fulfilment.type === "delivery"
+            ? {
+                address: {
+                  line1: fulfilment.line1.trim(),
+                  city: fulfilment.city.trim(),
+                  pincode: fulfilment.pincode.trim(),
+                },
+              }
             : {}),
         },
         specialInstructions: specialInstructions || undefined,

@@ -5,7 +5,7 @@
 
 export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
-export const computeTotals = ({ lines, taxRate = 0, discount = 0 }) => {
+export const computeTotals = ({ lines, taxRate = 0, discount = 0, taxInclusive = false }) => {
   const safeLines = Array.isArray(lines) ? lines : [];
   const computed = safeLines.map((line) => ({
     ...line,
@@ -15,13 +15,22 @@ export const computeTotals = ({ lines, taxRate = 0, discount = 0 }) => {
   // Clamped, so a discount typed larger than the subtotal previews as the
   // subtotal rather than producing a negative total the server would reject.
   const discountAmount = Math.min(round2(Number(discount) || 0), subtotal);
-  const taxTotal = round2(((subtotal - discountAmount) * (Number(taxRate) || 0)) / 100);
+  const rate = Number(taxRate) || 0;
+  let taxTotal;
+  let total;
+  if (rate > 0 && taxInclusive) {
+    total = round2(subtotal - discountAmount);
+    taxTotal = round2(total - total / (1 + rate / 100));
+  } else {
+    taxTotal = round2(((subtotal - discountAmount) * rate) / 100);
+    total = round2(subtotal - discountAmount + taxTotal);
+  }
   return {
     lines: computed,
     subtotal,
     discount: discountAmount,
     tax: taxTotal,
-    total: round2(subtotal - discountAmount + taxTotal),
+    total,
   };
 };
 

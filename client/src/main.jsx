@@ -15,6 +15,14 @@ import { SettingsProvider } from "./store/SettingsContext";
 import { FulfilmentProvider } from "./store/FulfilmentContext";
 import { AuthProvider } from "./store/AuthContext";
 
+// Offline support. Only in a production build — a service worker caching the
+// dev server turns every change into a mystery.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>

@@ -1,4 +1,5 @@
 import express from "express";
+import { requireTenant } from "../middleware/tenantContext.js";
 import {
   checkout,
   track,
@@ -13,7 +14,7 @@ import {
 const router = express.Router();
 
 // Public
-router.post("/", checkout);
+router.post("/", requireTenant, checkout);
 router.get("/track/:orderNumber", track);
 
 // Admin

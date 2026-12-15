@@ -8,12 +8,23 @@ import { useAuth } from "../../store/AuthContext";
 export default function MenuManager() {
   const { can } = useAuth();
   const [categories, setCategories] = useState(null);
+  const [loadError, setLoadError] = useState("");
   const [addOpen, setAddOpen] = useState(false);
   const [newCat, setNewCat] = useState({ name: "", description: "", image: "" });
   const [editOpen, setEditOpen] = useState(false);
   const [editCat, setEditCat] = useState(null);
 
-  const load = () => api.get("/categories?all=1").then((r) => setCategories(r.data.categories));
+  const load = () =>
+    api
+      .get("/categories?all=1")
+      .then((r) => {
+        setCategories(r.data.categories);
+        setLoadError("");
+      })
+      .catch((err) => {
+        setLoadError(errMsg(err));
+        setCategories([]);
+      });
   useEffect(() => {
     load();
   }, []);
@@ -121,6 +132,10 @@ export default function MenuManager() {
 
       {!categories ? (
         <Spinner />
+      ) : loadError ? (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
+          {loadError}
+        </div>
       ) : sorted.length === 0 ? (
         <div className="bg-white rounded-2xl border border-wine-100">
           <EmptyState title="No categories yet" hint="Create your first menu category." />

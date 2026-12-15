@@ -188,7 +188,7 @@ export const exportCsv = [protect, requirePerm("customers:read"), async (req, re
   const metrics = new Map(orderAgg.map((r) => [String(r._id), r]));
   const invoiceMetrics = new Map(invoiceAgg.map((r) => [String(r._id), r]));
 
-  sendCSV(res, "cakestyles-customers.csv", customers, [
+  sendCSV(res, "demo-customers.csv", customers, [
     { label: "name", key: "name" },
     { label: "phone", key: "phone" },
     { label: "email", key: "email" },

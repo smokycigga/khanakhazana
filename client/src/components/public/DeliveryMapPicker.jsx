@@ -15,27 +15,34 @@ const haversineKm = (a, b) => {
 export default function DeliveryMapPicker({ value, onChange }) {
   const mapRef = useRef(null);
   const markerRef = useRef(null);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(
+    () => Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY && typeof window !== "undefined" && window.google?.maps)
+  );
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(() =>
+    import.meta.env.VITE_GOOGLE_MAPS_API_KEY
+      ? ""
+      : "Map selection is unavailable until the store map key is configured. You can still enter your address below."
+  );
 
   useEffect(() => {
     const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
-    if (!key) { setError("Map selection is unavailable until the store map key is configured. You can still enter your address below."); return undefined; }
-    if (window.google?.maps) { setReady(true); return undefined; }
+    if (!key || ready) return undefined;
     const script = document.createElement("script");
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&libraries=places`;
     script.async = true; script.defer = true; script.onload = () => setReady(true); script.onerror = () => setError("The map could not load. Please enter your address below.");
     document.head.appendChild(script);
     return () => { script.onload = null; };
-  }, []);
+  }, [ready]);
 
   // The map listeners bind once per mount, so anything they read from props is
   // frozen at that moment. That used to mean picking a point overwrote a city
   // the customer had already typed with the empty value from the first render.
   // A ref always hands them the current value instead.
   const latest = useRef({ value, onChange });
-  latest.current = { value, onChange };
+  useEffect(() => {
+    latest.current = { value, onChange };
+  });
 
   /* Map instance listeners intentionally bind to the selected point once per map mount. */
   useEffect(() => {

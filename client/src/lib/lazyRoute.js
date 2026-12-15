@@ -12,7 +12,7 @@ import { lazy } from "react";
 // index.html with the current hashes and the route loads. The timestamp guard
 // means a genuinely broken deploy cannot reload us in a loop.
 
-const RETRY_KEY = "cakestyles:chunk-retry-at";
+const RETRY_KEY = "demo:chunk-retry-at";
 const RETRY_WINDOW_MS = 15000;
 
 // A stale chunk can fail three ways: a clean 404, a 200 carrying index.html

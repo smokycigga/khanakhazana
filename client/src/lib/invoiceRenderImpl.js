@@ -240,7 +240,7 @@ function drawInvoice(p, invoice, store, logo = null) {
     p.image(logo, M, y - 26, logoW, logoH);
     leftY = y - 26 + logoH + 12;
   } else {
-    p.text(store.name || "Cakestyles", M, y, { size: 20, bold: true, color: C.wine });
+    p.text(store.name || "Demo", M, y, { size: 20, bold: true, color: C.wine });
     leftY = y + 16;
   }
   if (store.tagline) {
@@ -388,7 +388,7 @@ function drawInvoice(p, invoice, store, logo = null) {
   y += 36;
   p.line(M, y, W - M, y, { color: C.border, width: 0.5 });
   y += 16;
-  p.text(`Thank you for ordering from ${store.name || "Cakestyles"}.`, W / 2, y, { size: 9, color: C.muted, align: "center" });
+  p.text(`Thank you for ordering from ${store.name || "Demo"}.`, W / 2, y, { size: 9, color: C.muted, align: "center" });
   if (contact) {
     const footerLines = wrap(p, contact, W - 2 * M, { size: 8 });
     footerLines.forEach((line, i) => p.text(line, W / 2, y + 13 + i * 11, { size: 8, color: C.faint, align: "center" }));

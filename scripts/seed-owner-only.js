@@ -18,7 +18,7 @@ const run = async () => {
 
   await connectDB();
 
-  const email = (process.env.OWNER_EMAIL || "owner@cakestyles.test").toLowerCase();
+  const email = (process.env.OWNER_EMAIL || "owner@demo.test").toLowerCase();
 
   const existing = await User.findOne({ email });
   if (existing) {
@@ -28,7 +28,7 @@ const run = async () => {
   }
 
   const owner = await User.create({
-    name: "Cakestyles Owner",
+    name: "Demo Owner",
     email,
     passwordHash: await bcrypt.hash(password, 10),
     role: "owner",

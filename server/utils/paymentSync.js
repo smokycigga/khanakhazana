@@ -34,17 +34,22 @@ export const syncPaymentToInvoice = async (order, { amount, method, ref, note, d
   // A cancelled invoice is a closed document — the money stays on the order.
   if (invoice.status === "cancelled") return null;
 
+  const cleanRef = String(ref || "").trim();
+  if (cleanRef && invoice.payments.some((p) => p.ref === cleanRef)) {
+    return invoice;
+  }
+
   invoice.payments.push({
     amount: round2(amount),
     method,
-    ref: ref || "",
+    ref: cleanRef,
     note: note || `Via order ${order.orderNumber}`,
     // Orders date money with paidAt, invoices with date.
     date: date ? new Date(date) : new Date(),
     recordedBy: { userId: user?._id, name: user?.name },
   });
   invoice.amountPaid = round2(invoice.payments.reduce((s, p) => s + (Number(p.amount) || 0), 0));
-  invoice.balanceDue = round2(invoice.total - invoice.amountPaid);
+  invoice.balanceDue = Math.max(0, round2(invoice.total - invoice.amountPaid));
   invoice.status = invoiceStatusFor(invoice.total, invoice.amountPaid, invoice.status);
   await invoice.save();
   return invoice;

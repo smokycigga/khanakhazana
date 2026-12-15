@@ -22,7 +22,7 @@ useMemoryDatabase();
 
 // A route count is recorded so that mounting a new one trips a test and gets a
 // human to look at whether it should be public.
-const MOUNTED_ROUTE_COUNT = 103;
+const MOUNTED_ROUTE_COUNT = 186;
 
 // Deliberately reachable without a token: the storefront and the login form.
 const PUBLIC_ROUTES = [
@@ -30,10 +30,15 @@ const PUBLIC_ROUTES = [
   "GET /api/media/:id",
   "GET /api/orders/track/:orderNumber",
   "GET /api/products",
+  "GET /api/qr/:token",
+  "POST /api/qr/:token/order",
   "GET /api/products/slug/:slug",
   "GET /api/settings/public",
+  "POST /api/aggregator/:provider/webhook",
   "POST /api/auth/login",
+  "POST /api/auth/register",
   "POST /api/enquiries",
+  "POST /api/feedback",
   "POST /api/orders",
   "POST /api/payment/create-order",
   "POST /api/payment/verify",
@@ -52,9 +57,14 @@ const EVERY_ROLE_ROUTES = [
   "GET /api/customers/export.csv",
   "GET /api/loyalty/:customerId",
   "GET /api/loyalty/:customerId/history",
+  "GET /api/notifications",
+  "GET /api/notifications/status",
   "GET /api/orders",
   "GET /api/orders/:id",
+  "GET /api/outlets",
+  "GET /api/outlets/consolidated",
   "GET /api/reports/customers.csv",
+  "GET /api/reservations",
   "GET /api/settings",
   "GET /api/settings/alerts",
   "GET /api/tasks",

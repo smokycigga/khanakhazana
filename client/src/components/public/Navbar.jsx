@@ -2,7 +2,7 @@ import { useState } from "react";
 import { NavLink, Link } from "react-router-dom";
 import { ShoppingBag, Menu as MenuIcon, X } from "lucide-react";
 import { useCart } from "../../store/CartContext";
-import CakeStylesLogo from "./CakeStylesLogo";
+import DemoLogo from "./DemoLogo";
 
 const links = [
   { to: "/", label: "Home" },
@@ -20,8 +20,8 @@ export default function Navbar() {
     <header className="sticky top-0 z-50 h-[58px] bg-[#fff9fa]/85 backdrop-blur-[14px] border-b border-[#461220]/12 transition-all">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 h-full">
         <div className="flex items-center justify-between h-full">
-          <Link to="/" className="flex items-center gap-2 group" aria-label="Cakestyles Home">
-            <CakeStylesLogo className="h-6 sm:h-7 w-auto text-[#9D182B]" />
+          <Link to="/" className="flex items-center gap-2 group" aria-label="Demo Home">
+            <DemoLogo className="h-6 sm:h-7 w-auto text-[#9D182B]" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-7">

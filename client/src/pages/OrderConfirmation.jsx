@@ -11,7 +11,7 @@ export default function OrderConfirmation() {
   const phone = new URLSearchParams(location.search).get("phone") || "";
 
   useEffect(() => {
-    document.title = "Order Confirmed — Cakestyles";
+    document.title = "Order Confirmed — Demo";
     if (order || !phone) return;
     api.get(`/orders/track/${orderNumber}?phone=${encodeURIComponent(phone)}`).then((response) => setOrder(response.data.order)).catch(() => {});
   }, [order, orderNumber, phone]);

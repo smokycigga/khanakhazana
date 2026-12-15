@@ -22,14 +22,14 @@ export default function Orders() {
   };
 
   useEffect(() => {
-    load();
+    const timer = setTimeout(() => load(filters), 250);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [filters.search, filters.status, filters.source, filters.paymentStatus]);
 
   const set = (k) => (e) => {
-    const next = { ...filters, [k]: e.target.value };
-    setFilters(next);
-    load(next);
+    const value = e.target.value;
+    setFilters((prev) => ({ ...prev, [k]: value }));
   };
 
   const canDelete = () => true;
@@ -55,9 +55,11 @@ export default function Orders() {
             <Button variant="outline" onClick={() => setView(view === "table" ? "board" : "table")}>
               {view === "table" ? <><LayoutGrid className="w-4 h-4" /> Status Board</> : <><List className="w-4 h-4" /> Table</>}
             </Button>
-            <Link to="/admin/orders/new" className="inline-flex items-center gap-1.5 bg-wine-700 hover:bg-wine-800 text-white font-medium text-sm px-4 py-2 rounded-xl transition-colors">
-              <Plus className="w-4 h-4" /> Manual Order
-            </Link>
+            {can("orders:write") && (
+              <Link to="/admin/orders/new" className="inline-flex items-center gap-1.5 bg-wine-700 hover:bg-wine-800 text-white font-medium text-sm px-4 py-2 rounded-xl transition-colors">
+                <Plus className="w-4 h-4" /> Manual Order
+              </Link>
+            )}
           </>
         }
       />

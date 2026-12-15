@@ -65,7 +65,7 @@ export default function Customers() {
             <Button
               variant="outline"
               onClick={() =>
-                downloadFile("/customers/export.csv", "cakestyles-customers.csv").catch((error) =>
+                downloadFile("/customers/export.csv", "demo-customers.csv").catch((error) =>
                   toast.error(errMsg(error)),
                 )
               }

@@ -8,7 +8,7 @@ const startServer = async () => {
     const PORT = process.env.PORT || 5000;
 
     app.listen(PORT, () => {
-      console.log(`🧁 Cakestyles server running on port ${PORT}`);
+      console.log(`🧁 Demo server running on port ${PORT}`);
     });
   } catch (error) {
     console.error("Server Error:", error);

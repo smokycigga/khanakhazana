@@ -47,7 +47,7 @@ export default function ShareMenu({ open, onClose }) {
             <img src={dataUrl} alt="Menu QR code" className="w-48 h-48 mx-auto rounded-xl border border-wine-100" />
             <a
               href={dataUrl}
-              download="cakestyles-menu-qr.png"
+              download="demo-menu-qr.png"
               className="mt-4 inline-block text-sm font-medium px-4 py-2 rounded-full bg-wine-600 text-white hover:bg-wine-700"
             >
               Download QR

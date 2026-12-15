@@ -31,7 +31,7 @@ import { addDaysIst, istDateString } from "../../utils/dates.js";
 
 const LOOPBACK_URI = /^mongodb:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(?=[/,?]|$)/;
 
-process.env.MONGO_URI = "mongodb://127.0.0.1:1/cakestyles-test-placeholder";
+process.env.MONGO_URI = "mongodb://127.0.0.1:1/demo-test-placeholder";
 // Never the production secret: a token minted in a test must be worthless
 // against the deployed API.
 process.env.JWT_SECRET = "integration-tests-only-secret";
@@ -82,7 +82,7 @@ export const useMemoryDatabase = () => {
     replSet = await MongoMemoryReplSet.create({
       replSet: { count: 1, storageEngine: "wiredTiger" },
     });
-    const uri = replSet.getUri("cakestyles-test");
+    const uri = replSet.getUri("demo-test");
     // app.js's warmup middleware calls connectDB() when readyState is 0, and
     // connectDB reads MONGO_URI at call time. Point it here too, so even that
     // path lands on the in-memory server.
@@ -118,7 +118,7 @@ export const createUser = async ({ role = "owner", ...rest } = {}) => {
   userSeq += 1;
   return User.create({
     name: `Test ${role} ${userSeq}`,
-    email: `${role}.${userSeq}@cakestyles.test`,
+    email: `${role}.${userSeq}@demo.test`,
     passwordHash: PASSWORD_HASH,
     role,
     active: true,

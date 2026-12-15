@@ -4,7 +4,8 @@ import { ArrowLeft, Plus, Trash2, X, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import api, { errMsg } from "../../lib/api";
 import { compressImage } from "../../lib/imageCompress";
-import { PageHeader, Button, Field, Modal, inputCls } from "../../components/admin/ui";
+import { PageHeader, Button, Field, Modal, Spinner, inputCls } from "../../components/admin/ui";
+import RecipeEditor from "../../components/admin/RecipeEditor";
 
 // Sentinel for the "create one now" entry in the category select. It never
 // reaches form.category — choosing it opens the modal instead.
@@ -39,6 +40,8 @@ export default function ProductForm() {
   const isNew = !id;
   const [form, setForm] = useState(EMPTY);
   const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(!isNew);
+  const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [tagInput, setTagInput] = useState("");
@@ -49,22 +52,30 @@ export default function ProductForm() {
   const [newCategory, setNewCategory] = useState({ name: "", description: "", image: "" });
 
   useEffect(() => {
-    api.get("/categories?all=1").then((r) => setCategories(r.data.categories));
+    api
+      .get("/categories?all=1")
+      .then((r) => setCategories(r.data.categories))
+      .catch((err) => toast.error(errMsg(err)));
     if (!isNew) {
-      api.get(`/products/admin/${id}`).then((r) => {
-        const p = r.data.product;
-        setForm({
-          ...EMPTY,
-          ...p,
-          category: p.category?._id || p.category,
-          basePrice: String(p.basePrice),
-          taxRate: p.taxRate == null ? "" : String(p.taxRate),
-          costPrice: p.costPrice == null ? "" : String(p.costPrice),
-          b2bPrice: p.b2bPrice == null ? "" : String(p.b2bPrice),
-          prepTimeHours: p.prepTimeHours ?? 24,
-          publishAt: p.publishAt ? String(p.publishAt).slice(0, 10) : "",
-        });
-      });
+      api
+        .get(`/products/admin/${id}`)
+        .then((r) => {
+          const p = r.data.product;
+          setForm({
+            ...EMPTY,
+            ...p,
+            category: p.category?._id || p.category,
+            basePrice: String(p.basePrice),
+            taxRate: p.taxRate == null ? "" : String(p.taxRate),
+            costPrice: p.costPrice == null ? "" : String(p.costPrice),
+            b2bPrice: p.b2bPrice == null ? "" : String(p.b2bPrice),
+            prepTimeHours: p.prepTimeHours ?? 24,
+            publishAt: p.publishAt ? String(p.publishAt).slice(0, 10) : "",
+          });
+          setLoadError("");
+        })
+        .catch((err) => setLoadError(errMsg(err)))
+        .finally(() => setLoading(false));
     }
   }, [id, isNew]);
 
@@ -182,6 +193,20 @@ export default function ProductForm() {
       setSaving(false);
     }
   };
+
+  if (loading) return <Spinner />;
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <Link to="/admin/products" className="inline-flex items-center gap-1 text-sm text-cocoa-400 hover:text-wine-700">
+          <ArrowLeft className="w-4 h-4" /> All products
+        </Link>
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
+          {loadError}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -448,6 +473,17 @@ export default function ProductForm() {
             </div>
           </div>
         </section>
+
+        {/* Recipe — what one unit consumes, so orders draw stock down */}
+        {!isNew && (
+          <section className="bg-white rounded-2xl border border-wine-100 p-5">
+            <h3 className="text-sm font-semibold text-cocoa-900 mb-1">Recipe</h3>
+            <p className="text-[12px] text-cocoa-400 mb-4">
+              Ingredients used per unit. Confirming an order deducts these from stock.
+            </p>
+            <RecipeEditor productId={id} variants={form.variants || []} />
+          </section>
+        )}
 
         {/* Internal */}
         <section className="bg-white rounded-2xl border border-wine-100 p-5">

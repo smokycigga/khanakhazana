@@ -41,12 +41,14 @@ const STATUS_META = {
   completed: { label: "Completed", color: "bg-emerald-100 text-emerald-700" },
   cancelled: { label: "Cancelled", color: "bg-slate-100 text-slate-500" },
 };
+const MUTABLE_TASK_STATUSES = ["pending", "in_progress", "cancelled"];
 
 const taskList = (data) => (Array.isArray(data) ? data : data?.tasks || []);
 const userId = (value) => (typeof value === "string" ? value : value?._id);
 
 export default function Tasks() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const writable = can("customers:write");
   const [tasks, setTasks] = useState(null);
   const [users, setUsers] = useState([]);
   const [filters, setFilters] = useState({ queue: "", assignment: "all", status: "pending", priority: "" });
@@ -160,7 +162,7 @@ export default function Tasks() {
       <PageHeader
         title="Tasks"
         subtitle="Keep customer follow-ups and team work moving"
-        actions={<Button onClick={openCreate}><Plus className="w-4 h-4" /> New Task</Button>}
+        actions={writable && <Button onClick={openCreate}><Plus className="w-4 h-4" /> New Task</Button>}
       />
 
       <div className="flex flex-col lg:flex-row lg:items-center gap-3 mb-5">
@@ -232,16 +234,16 @@ export default function Tasks() {
                   <Td label="Priority"><Badge className={PRIORITY_META[task.priority]?.color || PRIORITY_META.medium.color}>{PRIORITY_META[task.priority]?.label || task.priority}</Badge></Td>
                   <Td label="Status"><Badge className={STATUS_META[task.status]?.color || "bg-slate-100 text-slate-600"}>{STATUS_META[task.status]?.label || task.status}</Badge></Td>
                   <Td label="Actions">
-                    <div className="flex justify-end gap-1">
-                      <button type="button" onClick={() => openEdit(task)} className="rounded-lg p-2 text-cocoa-400 hover:bg-wine-50 hover:text-wine-700" aria-label={`Edit ${task.title}`}>
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      {!isDone && (
+                    {writable && !isDone && (
+                      <div className="flex justify-end gap-1">
+                        <button type="button" onClick={() => openEdit(task)} className="rounded-lg p-2 text-cocoa-400 hover:bg-wine-50 hover:text-wine-700" aria-label={`Edit ${task.title}`}>
+                          <Pencil className="h-4 w-4" />
+                        </button>
                         <button type="button" disabled={completingId === task._id} onClick={() => complete(task._id)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
                           <Check className="h-4 w-4" /> Complete
                         </button>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </Td>
                 </tr>
               );
@@ -285,7 +287,9 @@ export default function Tasks() {
             </Field>
             <Field label="Status">
               <select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })} className={inputCls}>
-                {Object.entries(STATUS_META).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
+                {MUTABLE_TASK_STATUSES.map((value) => (
+                  <option key={value} value={value}>{STATUS_META[value].label}</option>
+                ))}
               </select>
             </Field>
           </div>

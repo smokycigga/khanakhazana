@@ -124,8 +124,8 @@ export const buildRecipients = [protect, requirePerm("customers:write"), async (
   if (segmentName && segmentName !== "all") {
     const candidateIds = candidates.map((customer) => customer._id);
     const [orders, invoices] = await Promise.all([
-      Order.find({ customer: { $in: candidateIds } }).select("customer status grandTotal createdAt").lean(),
-      Invoice.find({ customer: { $in: candidateIds } }).select("customer status balanceDue").lean(),
+      Order.find({ customer: { $in: candidateIds } }).select("customer status grandTotal amountPaid createdAt").lean(),
+      Invoice.find({ customer: { $in: candidateIds } }).select("customer status balanceDue order").lean(),
     ]);
     const segments = computeCustomerSegments(candidates, orders, invoices);
     if (!Object.hasOwn(segments, segmentName)) {
@@ -156,6 +156,9 @@ export const buildRecipients = [protect, requirePerm("customers:write"), async (
 export const updateRecipient = [protect, requirePerm("customers:write"), validate(recipientUpdateSchema), async (req, res) => {
   const campaign = await Campaign.findById(req.params.id);
   if (!campaign) return res.status(404).json({ message: "Campaign not found" });
+  if (campaign.status === "archived") {
+    return res.status(400).json({ message: "Archived campaigns cannot update recipients" });
+  }
 
   const recipient = campaign.recipients.id(req.params.recipientId);
   if (!recipient) return res.status(404).json({ message: "Campaign recipient not found" });

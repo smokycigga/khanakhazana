@@ -17,6 +17,9 @@ const createSchema = z.object({
 });
 
 export const listByCustomer = [protect, requirePerm("customers:read"), async (req, res) => {
+  if (!/^[a-f\d]{24}$/i.test(req.params.customerId || "")) {
+    return res.status(400).json({ message: "Invalid customer id" });
+  }
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 100, 1), 500);
   const activities = await Activity.find({ customer: req.params.customerId })
     .populate("actor", "name email role")

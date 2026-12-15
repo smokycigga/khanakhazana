@@ -45,6 +45,19 @@ const Enquiries = lazyRoute(() => import("./pages/admin/Enquiries"));
 const Invoices = lazyRoute(() => import("./pages/admin/Invoices"));
 const InvoiceDetail = lazyRoute(() => import("./pages/admin/InvoiceDetail"));
 const Expenses = lazyRoute(() => import("./pages/admin/Expenses"));
+const Inventory = lazyRoute(() => import("./pages/admin/Inventory"));
+const Pos = lazyRoute(() => import("./pages/admin/Pos"));
+const Floor = lazyRoute(() => import("./pages/admin/Floor"));
+const Kitchen = lazyRoute(() => import("./pages/admin/Kitchen"));
+const Captains = lazyRoute(() => import("./pages/admin/Captains"));
+const Aggregator = lazyRoute(() => import("./pages/admin/Aggregator"));
+const Outlets = lazyRoute(() => import("./pages/admin/Outlets"));
+const Kiosk = lazyRoute(() => import("./pages/admin/Kiosk"));
+const Operations = lazyRoute(() => import("./pages/admin/Operations"));
+const Coupons = lazyRoute(() => import("./pages/admin/Coupons"));
+const Wallet = lazyRoute(() => import("./pages/admin/Wallet"));
+const Payroll = lazyRoute(() => import("./pages/admin/Payroll"));
+const QrOrder = lazyRoute(() => import("./pages/QrOrder"));
 const Reports = lazyRoute(() => import("./pages/admin/Reports"));
 const Settings = lazyRoute(() => import("./pages/admin/Settings"));
 const Users = lazyRoute(() => import("./pages/admin/Users"));
@@ -53,6 +66,7 @@ const AuditLog = lazyRoute(() => import("./pages/admin/AuditLog"));
 import Navbar from "./components/public/Navbar";
 import Footer from "./components/public/Footer";
 import { useAuth } from "./store/AuthContext";
+import { hasPermission } from "./lib/permissions";
 
 const AdminFallback = () => (
   <div className="flex min-h-screen items-center justify-center bg-cream-50">
@@ -81,10 +95,30 @@ const PublicShell = ({ children, hideFooter = false }) => (
   </div>
 );
 
-const AdminGuard = ({ children }) => {
-  const { user } = useAuth();
+const defaultAdminRoute = (role) => {
+  if (hasPermission(role, "analytics:read")) return "/admin";
+  if (hasPermission(role, "pos:operate")) return "/admin/pos";
+  if (hasPermission(role, "finance:read")) return "/admin/invoices";
+  if (hasPermission(role, "orders:read")) return "/admin/orders";
+  return "/admin/settings";
+};
+
+const AdminGuard = ({ perm, children }) => {
+  const { user, can } = useAuth();
   const location = useLocation();
   if (!user) return <Navigate to="/admin/login" state={{ from: location }} replace />;
+  if (perm && !can(perm)) {
+    const fallback = defaultAdminRoute(user.role);
+    if (location.pathname !== fallback) {
+      return <Navigate to={fallback} replace />;
+    }
+    return (
+      <div className="rounded-2xl border border-rose-200 bg-white p-8 text-center">
+        <h2 className="font-display text-xl font-semibold text-wine-800">Access denied</h2>
+        <p className="mt-2 text-sm text-cocoa-500">Your role does not have permission to view this page.</p>
+      </div>
+    );
+  }
   return children;
 };
 
@@ -102,7 +136,8 @@ export default function App() {
         <Route path="/cart" element={<PublicShell><Cart /></PublicShell>} />
         <Route path="/checkout" element={<PublicShell><Checkout /></PublicShell>} />
         <Route path="/order-confirmed/:orderNumber" element={<PublicShell><OrderConfirmation /></PublicShell>} />
-        <Route path="/track" element={<PublicShell><Track /></PublicShell>} />
+        <Route path="/qr/:token" element={<QrOrder />} />
+      <Route path="/track" element={<PublicShell><Track /></PublicShell>} />
 
         {/* Admin */}
         <Route path="/admin/login" element={<Suspense fallback={<AdminFallback />}><AdminLogin /></Suspense>} />
@@ -116,28 +151,40 @@ export default function App() {
             </AdminGuard>
           }
         >
-          <Route index element={<Dashboard />} />
-          <Route path="orders" element={<Orders />} />
-          <Route path="orders/new" element={<ManualOrder />} />
-          <Route path="orders/:id" element={<OrderDetail />} />
-          <Route path="products" element={<Products />} />
-          <Route path="products/new" element={<ProductForm />} />
-          <Route path="products/:id" element={<ProductForm />} />
-          <Route path="b2b" element={<B2BCatalogue />} />
-          <Route path="menu" element={<MenuManager />} />
-          <Route path="customers" element={<Customers />} />
-          <Route path="customers/:id" element={<CustomerDetail />} />
-          <Route path="crm" element={<CRM />} />
-          <Route path="tasks" element={<Tasks />} />
-          <Route path="campaigns" element={<Campaigns />} />
-          <Route path="enquiries" element={<Enquiries />} />
-          <Route path="invoices" element={<Invoices />} />
-          <Route path="invoices/:id" element={<InvoiceDetail />} />
-          <Route path="expenses" element={<Expenses />} />
-          <Route path="reports" element={<Reports />} />
-          <Route path="settings" element={<Settings />} />
-          <Route path="users" element={<Users />} />
-          <Route path="audit" element={<AuditLog />} />
+          <Route index element={<AdminGuard perm="analytics:read"><Dashboard /></AdminGuard>} />
+          <Route path="orders" element={<AdminGuard perm="orders:read"><Orders /></AdminGuard>} />
+          <Route path="orders/new" element={<AdminGuard perm="orders:write"><ManualOrder /></AdminGuard>} />
+          <Route path="orders/:id" element={<AdminGuard perm="orders:read"><OrderDetail /></AdminGuard>} />
+          <Route path="products" element={<AdminGuard perm="catalog:read"><Products /></AdminGuard>} />
+          <Route path="products/new" element={<AdminGuard perm="catalog:write"><ProductForm /></AdminGuard>} />
+          <Route path="products/:id" element={<AdminGuard perm="catalog:read"><ProductForm /></AdminGuard>} />
+          <Route path="b2b" element={<AdminGuard perm="catalog:read"><B2BCatalogue /></AdminGuard>} />
+          <Route path="menu" element={<AdminGuard perm="catalog:read"><MenuManager /></AdminGuard>} />
+          <Route path="customers" element={<AdminGuard perm="customers:read"><Customers /></AdminGuard>} />
+          <Route path="customers/:id" element={<AdminGuard perm="customers:read"><CustomerDetail /></AdminGuard>} />
+          <Route path="crm" element={<AdminGuard perm="customers:read"><CRM /></AdminGuard>} />
+          <Route path="tasks" element={<AdminGuard perm="customers:read"><Tasks /></AdminGuard>} />
+          <Route path="campaigns" element={<AdminGuard perm="analytics:read"><Campaigns /></AdminGuard>} />
+          <Route path="enquiries" element={<AdminGuard perm="enquiries:read"><Enquiries /></AdminGuard>} />
+          <Route path="invoices" element={<AdminGuard perm="finance:read"><Invoices /></AdminGuard>} />
+          <Route path="invoices/:id" element={<AdminGuard perm="finance:read"><InvoiceDetail /></AdminGuard>} />
+          <Route path="expenses" element={<AdminGuard perm="expenses:read"><Expenses /></AdminGuard>} />
+          <Route path="inventory" element={<AdminGuard perm="inventory:read"><Inventory /></AdminGuard>} />
+          <Route path="pos" element={<AdminGuard perm="pos:operate"><Pos /></AdminGuard>} />
+          <Route path="floor" element={<AdminGuard perm="pos:operate"><Floor /></AdminGuard>} />
+          <Route path="kitchen" element={<AdminGuard perm="pos:operate"><Kitchen /></AdminGuard>} />
+          <Route path="captains" element={<AdminGuard perm="captains:read"><Captains /></AdminGuard>} />
+          <Route path="aggregator" element={<AdminGuard perm="aggregator:write"><Aggregator /></AdminGuard>} />
+          <Route path="outlets" element={<AdminGuard perm="outlets:read"><Outlets /></AdminGuard>} />
+          <Route path="kiosk" element={<AdminGuard perm="pos:operate"><Kiosk /></AdminGuard>} />
+          <Route path="operations" element={<AdminGuard perm="analytics:read"><Operations /></AdminGuard>} />
+          <Route path="coupons" element={<AdminGuard perm="finance:read"><Coupons /></AdminGuard>} />
+          <Route path="wallet" element={<AdminGuard perm="finance:read"><Wallet /></AdminGuard>} />
+          <Route path="payroll" element={<AdminGuard perm="finance:read"><Payroll /></AdminGuard>} />
+          <Route path="reports" element={<AdminGuard perm="analytics:read"><Reports /></AdminGuard>} />
+          <Route path="settings" element={<AdminGuard perm="settings:read"><Settings /></AdminGuard>} />
+          <Route path="users" element={<AdminGuard perm="users:manage"><Users /></AdminGuard>} />
+          <Route path="audit" element={<AdminGuard perm="audit:read"><AuditLog /></AdminGuard>} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

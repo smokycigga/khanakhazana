@@ -22,7 +22,7 @@ export default function CustomCakes() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    document.title = "Custom Cakes — Cakestyles";
+    document.title = "Custom Cakes — Demo";
   }, []);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));

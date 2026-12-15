@@ -16,6 +16,7 @@ export default function CustomerDetail() {
   const { id } = useParams();
   const { user, can } = useAuth();
   const [data, setData] = useState(null);
+  const [loadError, setLoadError] = useState("");
   const [loyalty, setLoyalty] = useState(null);
   const [noteOpen, setNoteOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
@@ -37,12 +38,21 @@ export default function CustomerDetail() {
   ]).then(([customerResponse, loyaltyResponse]) => {
     setData(customerResponse.data);
     setLoyalty(loyaltyResponse.data.loyalty);
-  }).catch(() => {}), [id]);
+    setLoadError("");
+  }).catch((err) => setLoadError(errMsg(err))), [id]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <Link to="/admin/customers" className="inline-flex items-center gap-1 text-sm text-cocoa-400 hover:text-wine-700"><ArrowLeft className="h-4 w-4" /> All customers</Link>
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">{loadError}</div>
+      </div>
+    );
+  }
   if (!data) return <Spinner />;
   const { customer, metrics, timeline } = data;
 
@@ -52,7 +62,7 @@ export default function CustomerDetail() {
     setExporting(true);
     try {
       const slug = customer.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "customer";
-      await downloadFile(`/reports/customer-statement.csv?customerId=${id}&range=all`, `cakestyles-statement-${slug}.csv`);
+      await downloadFile(`/reports/customer-statement.csv?customerId=${id}&range=all`, `demo-statement-${slug}.csv`);
     } catch (error) {
       toast.error(errMsg(error));
     } finally {

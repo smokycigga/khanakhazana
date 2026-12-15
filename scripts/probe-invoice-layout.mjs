@@ -133,11 +133,11 @@ function runCase(label, invoice, store, logo) {
 }
 
 const store = {
-  name: "Cakestyles",
+  name: "Demo",
   tagline: "Handcrafted cakes & bakes, made for your celebrations.",
   address: { line1: "83/1/2 Sambhunath Pandit St", city: "Kolkata", pincode: "700020" },
   phone: "+91 98765 43210",
-  email: "hello@cakestyles.com",
+  email: "hello@demo.com",
 };
 
 const customer = { name: "Ananya Sharma", phone: "+91 98300 12345", email: "ananya.sharma.someverylongaddress@gmail.com" };

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import Setting from "../models/Setting.js";
 import { protect, requirePerm } from "../middleware/auth.js";
 import { writeAudit } from "../utils/audit.js";
@@ -17,11 +18,21 @@ export const publicSettings = async (req, res) => {
   });
 };
 
-const EDITABLE_FIELDS = ["store", "tax", "delivery", "pickup", "paymentMethods", "invoice", "loyalty", "alerts"];
+const EDITABLE_FIELDS = ["store", "tax", "delivery", "pickup", "paymentMethods", "invoice", "loyalty", "alerts", "integrations"];
 
 export const getSettings = [protect, requirePerm("settings:read"), async (req, res) => {
   const s = await Setting.getSettings();
-  res.json({ settings: s });
+  const settings = s.toObject();
+  // Webhook secrets are only needed by the owner; omit them for other roles.
+  if (req.user.role !== "owner" && settings.integrations) {
+    for (const provider of ["zomato", "swiggy"]) {
+      if (settings.integrations[provider]) {
+        const { secret: _secret, ...safeProvider } = settings.integrations[provider];
+        settings.integrations[provider] = safeProvider;
+      }
+    }
+  }
+  res.json({ settings });
 }];
 
 // What the Settings screen needs to explain itself: which channels are live,
@@ -59,10 +70,122 @@ const NUMBER_RULES = [
   ["loyalty.earnPerRupee", 0, 1000, "Points per rupee must be between 0 and 1000"],
   ["loyalty.redemptionValue", 0, 100000, "Point value cannot be negative"],
   ["loyalty.minRedeem", 0, 10000000, "Minimum redemption cannot be negative"],
+  ["integrations.zomato.commissionPercent", 0, 100, "Zomato commission must be between 0 and 100%"],
+  ["integrations.swiggy.commissionPercent", 0, 100, "Swiggy commission must be between 0 and 100%"],
 ];
 
 const at = (body, path) =>
   path.split(".").reduce((node, key) => (node == null ? undefined : node[key]), body);
+
+const isHttpUrl = (value) => /^https?:\/\/.+/i.test(String(value).trim());
+
+const aggregatorConfigSchema = z
+  .object({
+    enabled: z.boolean().optional(),
+    storeId: z.string().trim().max(120).optional(),
+    secret: z.string().max(256).optional(),
+    commissionPercent: z.number().min(0).max(100).optional(),
+    pushUrl: z.string().trim().max(500).optional(),
+  })
+  .optional();
+
+const updateSettingsSchema = z.object({
+  store: z
+    .object({
+      name: z.string().trim().min(1).max(120).optional(),
+      tagline: z.string().max(240).optional(),
+      description: z.string().max(2000).optional(),
+      phone: z.string().max(40).optional(),
+      email: z.string().max(120).optional(),
+      whatsapp: z.string().max(40).optional(),
+      instagram: z.string().max(120).optional(),
+      address: z
+        .object({
+          line1: z.string().max(240).optional(),
+          city: z.string().max(120).optional(),
+          pincode: z.string().max(20).optional(),
+        })
+        .optional(),
+      hours: z
+        .array(
+          z.object({
+            days: z.string().max(80).optional(),
+            open: z.string().max(20).optional(),
+            close: z.string().max(20).optional(),
+          })
+        )
+        .optional(),
+    })
+    .optional(),
+  tax: z
+    .object({
+      enabled: z.boolean().optional(),
+      gstin: z.string().trim().max(30).optional(),
+      stateCode: z.string().trim().max(10).optional(),
+      rate: z.number().min(0).max(100).optional(),
+      label: z.string().max(40).optional(),
+      inclusive: z.boolean().optional(),
+    })
+    .optional(),
+  delivery: z
+    .object({
+      enabled: z.boolean().optional(),
+      fee: z.number().min(0).max(100000).optional(),
+      freeOver: z.number().min(0).max(1000000).optional(),
+      pincodes: z.array(z.string().trim().max(20)).optional(),
+      notes: z.string().max(500).optional(),
+    })
+    .optional(),
+  pickup: z
+    .object({
+      slots: z.array(z.string().trim().max(80)).optional(),
+      cutoffHours: z.number().min(0).max(720).optional(),
+    })
+    .optional(),
+  paymentMethods: z
+    .object({
+      online: z
+        .object({
+          enabled: z.boolean().optional(),
+          provider: z.string().max(40).optional(),
+        })
+        .optional(),
+      offline: z.array(z.string().trim().max(40)).optional(),
+    })
+    .optional(),
+  invoice: z
+    .object({
+      prefix: z.string().trim().min(1).max(20).optional(),
+    })
+    .optional(),
+  alerts: z
+    .object({
+      emails: z.array(z.string().trim().email()).optional(),
+    })
+    .optional(),
+  integrations: z
+    .object({
+      zomato: aggregatorConfigSchema,
+      swiggy: aggregatorConfigSchema,
+    })
+    .optional(),
+  loyalty: z
+    .object({
+      enabled: z.boolean().optional(),
+      earnPerRupee: z.number().min(0).max(1000).optional(),
+      redemptionValue: z.number().min(0).max(100000).optional(),
+      minRedeem: z.number().min(0).max(10000000).optional(),
+      tierThresholds: z
+        .array(
+          z.object({
+            name: z.string().trim().min(1).max(40),
+            minPoints: z.number().min(0),
+          })
+        )
+        .optional(),
+    })
+    .optional(),
+});
 
 const validateSettings = (body) => {
   for (const [path, min, max, message] of NUMBER_RULES) {
@@ -73,19 +196,49 @@ const validateSettings = (body) => {
     }
     if (value < min || value > max) return message;
   }
+  for (const provider of ["zomato", "swiggy"]) {
+    const pushUrl = body?.integrations?.[provider]?.pushUrl;
+    if (pushUrl != null && String(pushUrl).trim() !== "" && !isHttpUrl(pushUrl)) {
+      return `${provider[0].toUpperCase()}${provider.slice(1)} pushUrl must start with http:// or https://`;
+    }
+  }
   return null;
+};
+
+const isPlainObject = (value) =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
+
+const mergePlain = (target, source) => {
+  const merged = isPlainObject(target) ? { ...target } : {};
+  for (const [key, value] of Object.entries(source)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    if (value === undefined) continue;
+    merged[key] =
+      isPlainObject(value) && isPlainObject(merged[key]) ? mergePlain(merged[key], value) : value;
+  }
+  return merged;
 };
 
 export const updateSettings = [protect, requirePerm("settings:write"), async (req, res) => {
   const problem = validateSettings(req.body);
   if (problem) return res.status(400).json({ message: problem });
 
+  const parsed = updateSettingsSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const path = issue?.path?.join(".") || "settings";
+    return res.status(400).json({ message: `Invalid ${path}: ${issue?.message || "invalid value"}` });
+  }
+
   const s = await Setting.getSettings();
   const before = s.toObject();
 
+  // Deep-merge partial nested objects so updating e.g. integrations.zomato or
+  // tax.rate does not wipe sibling keys such as integrations.swiggy or tax.gstin.
   for (const field of EDITABLE_FIELDS) {
-    if (req.body[field] != null) {
-      s[field] = req.body[field];
+    if (parsed.data[field] !== undefined) {
+      const current = s[field]?.toObject ? s[field].toObject() : s[field];
+      s[field] = mergePlain(current, parsed.data[field]);
     }
   }
   await s.save();

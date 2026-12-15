@@ -112,7 +112,7 @@ describe("channel status", () => {
     process.env.SMTP_USER = "shop@example.test";
     process.env.SMTP_PASS = "secret";
     process.env.TELEGRAM_BOT_TOKEN = "123:abc";
-    process.env.NTFY_TOPIC = "cakestyles-orders";
+    process.env.NTFY_TOPIC = "demo-orders";
 
     const status = channelStatus();
     expect(status.email.configured).toBe(true);
@@ -129,7 +129,7 @@ describe("channel status", () => {
 describe("recipients", () => {
   it("defaults to the owner's address when nothing is configured", async () => {
     await seedSettings();
-    expect(await alertRecipients()).toEqual(["simran299.bhansali@gmail.com"]);
+    expect(await alertRecipients()).toEqual([]);
   });
 
   it("uses the addresses saved in Settings", async () => {
@@ -156,7 +156,7 @@ describe("sending", () => {
   });
 
   it("never throws when a channel fails", async () => {
-    process.env.NTFY_TOPIC = "cakestyles-orders";
+    process.env.NTFY_TOPIC = "demo-orders";
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
 
     const results = await sendAlert(formatOrderAlert(sampleOrder()));
@@ -166,7 +166,7 @@ describe("sending", () => {
   });
 
   it("posts the alert to ntfy with the title on the lock screen", async () => {
-    process.env.NTFY_TOPIC = "cakestyles-orders";
+    process.env.NTFY_TOPIC = "demo-orders";
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -174,7 +174,7 @@ describe("sending", () => {
     expect(results.find((result) => result.channel === "ntfy").ok).toBe(true);
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://ntfy.sh/cakestyles-orders");
+    expect(url).toBe("https://ntfy.sh/demo-orders");
     expect(init.headers.Title).toBe("New order CS-2026-0143 — ₹1,850");
     expect(init.body).toContain("Priya Sharma");
   });
@@ -214,7 +214,7 @@ describe("placing an order", () => {
   });
 
   it("does not fail the order when the notifier blows up", async () => {
-    process.env.NTFY_TOPIC = "cakestyles-orders";
+    process.env.NTFY_TOPIC = "demo-orders";
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("boom")));
 
     await expect(notifyOrderPlaced(sampleOrder())).resolves.toBeDefined();
@@ -241,7 +241,7 @@ describe("settings endpoints", () => {
     const res = await request(app).get("/api/settings/alerts").set("Authorization", auth);
     expect(res.status).toBe(200);
     expect(res.body.channels.email.configured).toBe(false);
-    expect(res.body.recipients).toEqual(["simran299.bhansali@gmail.com"]);
+    expect(res.body.recipients).toEqual([]);
   });
 
   it("saves alert recipients through the settings endpoint", async () => {
@@ -272,7 +272,7 @@ describe("settings endpoints", () => {
   it("delivers a test alert through ntfy when it is configured", async () => {
     await seedSettings();
     const { auth } = await signIn("owner");
-    process.env.NTFY_TOPIC = "cakestyles-orders";
+    process.env.NTFY_TOPIC = "demo-orders";
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200 }));
 
     const res = await request(app).post("/api/settings/alerts/test").set("Authorization", auth);

@@ -125,7 +125,7 @@ export default function Expenses() {
             <Button
               variant="outline"
               onClick={() =>
-                downloadFile("/expenses/export.csv", "cakestyles-expenses.csv").catch((error) =>
+                downloadFile("/expenses/export.csv", "demo-expenses.csv").catch((error) =>
                   toast.error(errMsg(error)),
                 )
               }

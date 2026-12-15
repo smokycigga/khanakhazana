@@ -29,6 +29,9 @@ export const toBestsellerCard = (product, image, source = "sales") => ({
   image,
   description: product.shortDescription || product.description || DEFAULT_DESCRIPTION,
   variants: product.variants || [],
+  prepTimeHours: product.prepTimeHours ?? 0,
+  availability: product.availability || "active",
+  orderability: product.orderability || "online",
   salesRank: product.salesRank || 0,
   unitsSold: product.unitsSold || 0,
 });

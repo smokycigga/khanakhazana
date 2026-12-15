@@ -21,19 +21,19 @@ const customer = (id, fields = {}) => ({
 });
 
 describe("CRM task queues", () => {
-  it("uses UTC day boundaries for overdue, today, and upcoming", () => {
-    expect(taskQueueWindow("overdue", now)).toEqual({ $lt: new Date("2026-08-17T00:00:00.000Z") });
+  it("uses IST day boundaries for overdue, today, and upcoming", () => {
+    expect(taskQueueWindow("overdue", now)).toEqual({ $lt: new Date("2026-08-16T18:30:00.000Z") });
     expect(taskQueueWindow("today", now)).toEqual({
-      $gte: new Date("2026-08-17T00:00:00.000Z"),
-      $lt: new Date("2026-08-18T00:00:00.000Z"),
+      $gte: new Date("2026-08-16T18:30:00.000Z"),
+      $lt: new Date("2026-08-17T18:30:00.000Z"),
     });
-    expect(taskQueueWindow("upcoming", now)).toEqual({ $gte: new Date("2026-08-18T00:00:00.000Z") });
+    expect(taskQueueWindow("upcoming", now)).toEqual({ $gte: new Date("2026-08-17T18:30:00.000Z") });
   });
 
   it("excludes closed tasks from queues unless a status is requested", () => {
     expect(buildTaskFilter({ queue: "overdue", assignedTo: "user-1" }, now)).toEqual({
       assignedTo: "user-1",
-      dueAt: { $lt: new Date("2026-08-17T00:00:00.000Z") },
+      dueAt: { $lt: new Date("2026-08-16T18:30:00.000Z") },
       status: { $nin: ["completed", "cancelled"] },
     });
     expect(buildTaskFilter({ queue: "today", status: "completed" }, now).status).toBe("completed");

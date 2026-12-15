@@ -1,6 +1,10 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import Outlet from "../models/Outlet.js";
+import { currentTenantId, tenantContext } from "../models/base.js";
 import { PERMISSIONS } from "./permissions.js";
+
+const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
 
 // Verifies the JWT and loads the user (server-enforced, PRD §20).
 export const protect = async (req, res, next) => {
@@ -17,6 +21,38 @@ export const protect = async (req, res, next) => {
 
     if (!user || !user.active) {
       return res.status(401).json({ message: "Account not found or deactivated" });
+    }
+
+    if (user.tenant && currentTenantId() && String(user.tenant) !== String(currentTenantId())) {
+      return res.status(401).json({ message: "Invalid or expired session" });
+    }
+
+    // Switching outlet is allowed per request, but only into an active outlet
+    // belonging to this tenant that this person is allowed to access.
+    const requestedOutlet = req.headers["x-outlet"] ? String(req.headers["x-outlet"]).trim() : "";
+    if (requestedOutlet) {
+      if (!OBJECT_ID_RE.test(requestedOutlet)) {
+        return res.status(400).json({ message: "Invalid outlet id" });
+      }
+      if (!user.canSeeOutlet(requestedOutlet)) {
+        return res.status(403).json({ message: "You do not have access to this outlet" });
+      }
+      const outletExists = await Outlet.exists({
+        _id: requestedOutlet,
+        active: true,
+        ...(user.tenant ? { tenant: user.tenant } : {}),
+      });
+      if (!outletExists) {
+        return res.status(403).json({ message: "You do not have access to this outlet" });
+      }
+    } else if (req.outletId && user.outlets?.length > 0 && !user.canSeeOutlet(req.outletId)) {
+      // Token carries a stale outlet after user's outlet list was restricted; fall back safely.
+      const fallback = user.defaultOutlet && user.canSeeOutlet(user.defaultOutlet)
+        ? String(user.defaultOutlet)
+        : String(user.outlets[0]);
+      req.outletId = fallback;
+      const ctx = tenantContext();
+      if (ctx) ctx.outletId = fallback;
     }
 
     req.user = user;
@@ -40,7 +76,13 @@ export const optionalProtect = async (req, res, next) => {
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.id);
-    if (user && user.active) req.user = user;
+    if (
+      user &&
+      user.active &&
+      (!user.tenant || !currentTenantId() || String(user.tenant) === String(currentTenantId()))
+    ) {
+      req.user = user;
+    }
   } catch {
     // Deliberately silent: the request proceeds as anonymous.
   }

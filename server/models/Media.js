@@ -1,3 +1,5 @@
+import "./base.js";
+
 import mongoose from "mongoose";
 
 // Images live in the database (base64) so the platform runs anywhere —

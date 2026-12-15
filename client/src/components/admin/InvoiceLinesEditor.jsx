@@ -17,6 +17,7 @@ export default function InvoiceLinesEditor({
   products = [],
   taxLabel = "Tax",
   taxPlaceholder = null,
+  taxInclusive = false,
   readOnly = false,
 }) {
   const setLine = (index, patch) =>
@@ -50,7 +51,7 @@ export default function InvoiceLinesEditor({
   const effectiveTaxRate =
     taxRate === "" || taxRate == null ? Number(taxPlaceholder) || 0 : Number(taxRate) || 0;
   const usingStoreDefault = (taxRate === "" || taxRate == null) && effectiveTaxRate > 0;
-  const totals = computeTotals({ lines, taxRate: effectiveTaxRate, discount });
+  const totals = computeTotals({ lines, taxRate: effectiveTaxRate, discount, taxInclusive });
 
   return (
     <div className="space-y-4">
@@ -180,7 +181,7 @@ export default function InvoiceLinesEditor({
         {effectiveTaxRate > 0 && (
           <div className="flex justify-between text-cocoa-500">
             <span>
-              {taxLabel} ({effectiveTaxRate}%)
+              {taxLabel} ({effectiveTaxRate}%){taxInclusive ? " incl." : ""}
               {usingStoreDefault && <span className="text-cocoa-400"> · store default</span>}
             </span>
             <span>{inr(totals.tax)}</span>

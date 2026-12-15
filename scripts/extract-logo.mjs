@@ -1,9 +1,9 @@
-// One-shot generator: pulls the path data out of CakeStylesLogo.jsx and emits
+// One-shot generator: pulls the path data out of DemoLogo.jsx and emits
 // client/src/lib/logo.js so the SVG exists as data both React and the invoice
 // renderer can consume. Run once; the output is committed.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const src = readFileSync("client/src/components/public/CakeStylesLogo.jsx", "utf8");
+const src = readFileSync("client/src/components/public/DemoLogo.jsx", "utf8");
 
 // Classify each <path .../> tag by whether it carries fill or stroke.
 const filled = [];
@@ -35,9 +35,9 @@ if (lines.length !== (src.match(/<line\b/g) || []).length) {
 }
 
 const esc = (s) => s.replace(/\\/g, "\\\\").replace(/`/g, "\\`");
-const out = `// Cakestyles wordmark as data — the single source of truth for the logo.
+const out = `// Demo wordmark as data — the single source of truth for the logo.
 // Consumed by:
-//   - components/public/CakeStylesLogo.jsx (React SVG on the site)
+//   - components/public/DemoLogo.jsx (React SVG on the site)
 //   - lib/invoiceRender.js (rasterized onto invoice PDF/PNG headers)
 // Keep this file and the JSX in sync; both render identical markup.
 

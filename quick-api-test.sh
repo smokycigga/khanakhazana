@@ -1,9 +1,9 @@
 #!/bin/bash
-# Quick API Test Script for Cakestyles Production
+# Quick API Test Script for Demo Production
 
-BASE_URL="https://cakestyles.vercel.app"
+BASE_URL="https://demo.vercel.app"
 
-echo "🧪 Cakestyles Production API Tests"
+echo "🧪 Demo Production API Tests"
 echo "===================================="
 echo ""
 
@@ -22,7 +22,7 @@ echo ""
 echo "2️⃣ Testing Admin Login..."
 LOGIN=$(curl -s -X POST "$BASE_URL/api/auth/login" \
   -H "Content-Type: application/json" \
-  -d '{"email":"owner@cakestyles.test","password":"Cakestyles@123"}')
+  -d '{"email":"owner@demo.test","password":"Demo@123"}')
 
 if [[ $LOGIN == *"\"token\""* ]]; then
   echo "   ✅ PASS: Admin login successful"
@@ -104,6 +104,6 @@ echo ""
 echo "✅ Backend is fully functional!"
 echo ""
 echo "Next Steps:"
-echo "1. Open https://cakestyles.vercel.app/admin/login"
+echo "1. Open https://demo.vercel.app/admin/login"
 echo "2. Follow the manual tests in PRODUCTION_E2E_TEST_GUIDE.md"
 echo "3. Test the complete checkout flow with map location"

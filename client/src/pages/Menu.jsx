@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Search, Share2, SlidersHorizontal, Store, Truck } from "lucide-react";
 import api from "../lib/api";
 import ProductCard from "../components/public/ProductCard";
@@ -9,21 +10,21 @@ import { categoryChips, groupByCategoryOrder } from "../lib/catalog";
 import { filterBySearch } from "../lib/search";
 
 export default function Menu() {
+  const [searchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [activeCat, setActiveCat] = useState("all");
+  const [activeCat, setActiveCat] = useState(() => searchParams.get("category") || "all");
   const [shareOpen, setShareOpen] = useState(false);
   const [fulfilmentOpen, setFulfilmentOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const { type, address } = useFulfilment();
 
   useEffect(() => {
-    document.title = "Menu — Cakestyles";
+    document.title = "Menu — Demo";
     let active = true;
-    setLoading(true);
 
     // Categories only drive chip order and section headings. Losing them is
     // survivable, so a failure there must not blank the menu.
@@ -141,7 +142,7 @@ export default function Menu() {
           {sections.map((section) => (
             <section key={section.slug}>
               <div className="mb-4 flex items-end justify-between border-b border-wine-100 pb-3">
-                <div><p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-wine-400">Cakestyles</p><h2 className="font-display text-2xl font-semibold text-wine-800">{section.name}</h2></div>
+                <div><p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-wine-400">Demo</p><h2 className="font-display text-2xl font-semibold text-wine-800">{section.name}</h2></div>
                 <span className="text-xs text-cocoa-400">{section.products.length} items</span>
               </div>
               <div className="space-y-4">{section.products.map((product) => <ProductCard key={product._id} product={product} layout="list" />)}</div>

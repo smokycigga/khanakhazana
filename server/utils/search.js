@@ -34,7 +34,7 @@ export const searchTokens = (value) =>
  * \b is a zero-width assertion, so /\btruf/ matches "Truffle" and "truffle" but
  * not "untruffled". Applied to an array field (tags) Mongo tests every element.
  */
-export const prefixPattern = (token) => new RegExp(`\\b${escapeSearchRegex(token)}`, "i");
+export const prefixPattern = (token) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeSearchRegex(token)}`, "iu");
 
 /** True when `text` contains a word starting with `token` (case-insensitive). */
 export const hasWordStartingWith = (text, token) => {

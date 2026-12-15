@@ -47,7 +47,7 @@ const ownerPassword = () => {
   if (process.env.NODE_ENV === "production") {
     throw new Error("Refusing to seed: set OWNER_PASSWORD before touching a production database");
   }
-  return "Cakestyles@123";
+  return "Demo@123";
 };
 
 const seed = async () => {
@@ -58,8 +58,8 @@ const seed = async () => {
 
   // --- Users -------------------------------------------------------------
   const owner = await User.create({
-    name: "Cakestyles Owner",
-    email: (process.env.OWNER_EMAIL || "owner@cakestyles.test").toLowerCase(),
+    name: "Demo Owner",
+    email: (process.env.OWNER_EMAIL || "owner@demo.test").toLowerCase(),
     passwordHash: await bcrypt.hash(password, 10),
     role: "owner",
   });
@@ -79,7 +79,7 @@ const seed = async () => {
     { name: "Buns", slug: slugify("Buns"), order: 7, description: "Filled buns" },
   ]);
 
-  // --- Products (real Cakestyles catalogue; images to be added by owner) ----
+  // --- Products (real Demo catalogue; images to be added by owner) ----
   const defaultAddOns = [
     { name: "Happy Birthday topper", price: 10 },
     { name: "Happy Anniversary topper", price: 10 },
@@ -412,7 +412,7 @@ const seed = async () => {
 
   console.log("✅ Seed complete:");
   console.log(`   ${categories.length} categories, ${products.length} products, ${customers.length + 1} customers, ${orders.length} orders, 3 invoices, ${expenses.length} expenses, 3 enquiries`);
-  console.log(`   Login: ${owner.email} / ${process.env.OWNER_PASSWORD ? "OWNER_PASSWORD" : "Cakestyles@123 (demo default)"}`);
+  console.log(`   Login: ${owner.email} / ${process.env.OWNER_PASSWORD ? "OWNER_PASSWORD" : "Demo@123 (demo default)"}`);
 
   await mongoose.disconnect();
 };

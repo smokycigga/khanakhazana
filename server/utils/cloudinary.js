@@ -16,7 +16,7 @@ const CLOUD = process.env.CLOUDINARY_CLOUD_NAME || "";
 const KEY = process.env.CLOUDINARY_API_KEY || "";
 const SECRET = process.env.CLOUDINARY_API_SECRET || "";
 
-const UPLOAD_FOLDER = process.env.CLOUDINARY_FOLDER || "cakestyles/products";
+const UPLOAD_FOLDER = process.env.CLOUDINARY_FOLDER || "demo/products";
 
 export const isConfigured = () => Boolean(CLOUD && KEY && SECRET);
 

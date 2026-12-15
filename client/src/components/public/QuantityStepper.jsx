@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { QUANTITY_STEP, roundQuantity } from "../../store/CartContext";
 
@@ -20,18 +20,15 @@ export default function QuantityStepper({
   compact = false,
   className = "",
 }) {
-  const [draft, setDraft] = useState(String(value));
-
-  // Follow the outside value whenever it changes (add-to-cart resets, etc.),
-  // but not while the user is mid-edit with a half-typed number.
-  useEffect(() => {
-    setDraft(String(roundQuantity(value)));
-  }, [value]);
+  // Hold a local draft only while the user is actively typing so an outside
+  // update to `value` (like an add-to-cart reset) is reflected automatically
+  // without syncing state inside an effect.
+  const [editing, setEditing] = useState(null);
 
   const commit = (raw) => {
     const parsed = roundQuantity(raw);
+    setEditing(null);
     if (!Number.isFinite(parsed) || parsed <= 0) {
-      setDraft(String(roundQuantity(value)));
       return;
     }
     onChange(Math.max(min, parsed));
@@ -58,8 +55,9 @@ export default function QuantityStepper({
         // contradicts the whole point of the editable field.
         step="any"
         min={min}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        value={editing ?? String(roundQuantity(value))}
+        onFocus={() => setEditing(String(roundQuantity(value)))}
+        onChange={(event) => setEditing(event.target.value)}
         onBlur={(event) => commit(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {

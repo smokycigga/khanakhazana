@@ -1,4 +1,5 @@
 import express from "express";
+import { requireTenant } from "../middleware/tenantContext.js";
 import {
   createPublic,
   createAdmin,
@@ -11,7 +12,7 @@ import {
 
 const router = express.Router();
 
-router.post("/", createPublic);
+router.post("/", requireTenant, createPublic);
 
 router.get("/", list);
 router.post("/admin", createAdmin);

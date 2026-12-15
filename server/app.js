@@ -27,6 +27,21 @@ import crmRoutes from "./routes/crmRoutes.js";
 import loyaltyRoutes from "./routes/loyaltyRoutes.js";
 import campaignRoutes from "./routes/campaignRoutes.js";
 import maintenanceRoutes from "./routes/maintenanceRoutes.js";
+import inventoryRoutes from "./routes/inventoryRoutes.js";
+import posRoutes from "./routes/posRoutes.js";
+import captainRoutes from "./routes/captainRoutes.js";
+import aggregatorRoutes from "./routes/aggregatorRoutes.js";
+import outletRoutes from "./routes/outletRoutes.js";
+import gstRoutes from "./routes/gstRoutes.js";
+import promoRoutes from "./routes/promoRoutes.js";
+import dayCloseRoutes from "./routes/dayCloseRoutes.js";
+import feedbackRoutes from "./routes/feedbackRoutes.js";
+import reservationRoutes from "./routes/reservationRoutes.js";
+import printRoutes from "./routes/printRoutes.js";
+import qrRoutes from "./routes/qrRoutes.js";
+import payrollRoutes from "./routes/payrollRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+import { resolveTenant } from "./middleware/tenantContext.js";
 
 const app = express();
 
@@ -74,10 +89,22 @@ app.use(
     callback(null, { origin: allow, credentials: true });
   })
 );
-app.use(express.json({ limit: "3mb" }));
+// The raw bytes are kept so an aggregator webhook can be verified against the
+// exact body that was signed. Re-serialising req.body would change key order
+// and whitespace, and the HMAC would never match.
+app.use(express.json({
+  limit: "3mb",
+  verify: (req, res, buf) => {
+    req.rawBody = buf;
+  },
+}));
+
+// Which business is this? Everything downstream — every query the tenancy
+// plugin scopes — depends on the answer, so this runs before any route.
+app.use(resolveTenant);
 
 app.get("/api/health", (req, res) => {
-  res.json({ ok: true, app: "Cakestyles", time: new Date().toISOString() });
+  res.json({ ok: true, app: "Demo", time: new Date().toISOString() });
 });
 
 app.use("/api/auth", authRoutes);
@@ -101,6 +128,20 @@ app.use("/api/crm", crmRoutes);
 app.use("/api/loyalty", loyaltyRoutes);
 app.use("/api/campaigns", campaignRoutes);
 app.use("/api/maintenance", maintenanceRoutes);
+app.use("/api/inventory", inventoryRoutes);
+app.use("/api/pos", posRoutes);
+app.use("/api/captains", captainRoutes);
+app.use("/api/aggregator", aggregatorRoutes);
+app.use("/api/outlets", outletRoutes);
+app.use("/api/gst", gstRoutes);
+app.use("/api/promo", promoRoutes);
+app.use("/api/day-close", dayCloseRoutes);
+app.use("/api/feedback", feedbackRoutes);
+app.use("/api/reservations", reservationRoutes);
+app.use("/api/print", printRoutes);
+app.use("/api/qr", qrRoutes);
+app.use("/api/payroll", payrollRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: `Route not found: ${req.method} ${req.originalUrl}` });
@@ -113,18 +154,28 @@ app.use((err, req, res, next) => {
   // is a bad URL, not a server fault. Mongoose raises a CastError for it, and
   // answering 500 both blamed the server and filled the logs with noise.
   const castError = err.name === "CastError";
-  const status = castError ? 404 : err.status || 500;
+  const validationError = err.name === "ValidationError";
+  const duplicateError = err.code === 11000;
+  const status = castError ? 404 : validationError ? 400 : duplicateError ? 409 : err.status || 500;
 
-  if (!castError) console.error("Unhandled error:", err);
+  if (status >= 500) console.error("Unhandled error:", err);
+
+  let message = "Something went wrong. Please try again.";
+  if (castError) {
+    message = "Not found";
+  } else if (validationError) {
+    const first = err.errors ? Object.values(err.errors)[0]?.message : "";
+    message = first || err.message || "Invalid input";
+  } else if (duplicateError) {
+    message = "Duplicate record already exists";
+  } else if (status < 500 && err.message) {
+    message = err.message;
+  }
 
   // A deliberate 4xx carries a message written for whoever is looking at the
   // screen. Anything else is a fault, and its message is a Mongo error or a
   // stack detail — logged in full above, never handed to the client.
-  res.status(status).json({
-    message: castError
-      ? "Not found"
-      : (status < 500 && err.message) || "Something went wrong. Please try again.",
-  });
+  res.status(status).json({ message });
 });
 
 export default app;

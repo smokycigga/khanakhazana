@@ -2,6 +2,7 @@ import Order from "../models/Order.js";
 import Invoice from "../models/Invoice.js";
 import Expense from "../models/Expense.js";
 import Customer from "../models/Customer.js";
+import { currentOutletId } from "../models/base.js";
 import { protect, requirePerm } from "../middleware/auth.js";
 import { sendCSV } from "../utils/csv.js";
 import { round2 } from "../utils/pricing.js";
@@ -9,19 +10,23 @@ import { resolveRange, istDateString } from "../utils/dates.js";
 
 const EXCLUDED = ["cancelled", "refunded", "partially_refunded"];
 
+const outletScope = () => {
+  const outletId = currentOutletId();
+  return outletId ? { outlet: outletId } : {};
+};
+
 const orderFilter = (req) => {
   const { from, to } = resolveRange(req.query);
-  return { createdAt: { $gte: from, $lte: to } };
+  return { createdAt: { $gte: from, $lte: to }, ...outletScope() };
 };
 
 // PRD §16: report CSVs with date filters, permission-gated.
 
 export const salesReport = [protect, requirePerm("analytics:read"), async (req, res) => {
-  const { from, to } = resolveRange(req.query);
   const orders = await Order.find(orderFilter(req)).sort({ createdAt: 1 });
 
   const rows = orders.map((o) => ({
-    date: o.createdAt.toISOString().slice(0, 10),
+    date: istDateString(o.createdAt),
     orderNumber: o.orderNumber,
     customer: o.customerSnapshot.name,
     phone: o.customerSnapshot.phone,
@@ -34,7 +39,7 @@ export const salesReport = [protect, requirePerm("analytics:read"), async (req, 
     total: o.grandTotal,
   }));
 
-  sendCSV(res, "cakestyles-sales.csv", rows, [
+  sendCSV(res, "demo-sales.csv", rows, [
     { label: "date", key: "date" },
     { label: "orderNumber", key: "orderNumber" },
     { label: "customer", key: "customer" },
@@ -55,17 +60,20 @@ export const productsReport = [protect, requirePerm("analytics:read"), async (re
 
   const byProduct = {};
   for (const o of active) {
+    const orderId = String(o._id);
     for (const it of o.items) {
       const key = it.name;
-      byProduct[key] = byProduct[key] || { name: it.name, units: 0, orders: 0, revenue: 0 };
+      byProduct[key] = byProduct[key] || { name: it.name, units: 0, orderIds: new Set(), revenue: 0 };
       byProduct[key].units += it.quantity;
-      byProduct[key].orders += 1;
+      byProduct[key].orderIds.add(orderId);
       byProduct[key].revenue = round2(byProduct[key].revenue + it.lineTotal);
     }
   }
 
-  const rows = Object.values(byProduct).sort((a, b) => b.revenue - a.revenue);
-  sendCSV(res, "cakestyles-product-sales.csv", rows, [
+  const rows = Object.values(byProduct)
+    .map(({ orderIds, ...rest }) => ({ ...rest, orders: orderIds.size }))
+    .sort((a, b) => b.revenue - a.revenue);
+  sendCSV(res, "demo-product-sales.csv", rows, [
     { label: "product", key: "name" },
     { label: "units", key: "units" },
     { label: "orders", key: "orders" },
@@ -75,13 +83,15 @@ export const productsReport = [protect, requirePerm("analytics:read"), async (re
 }];
 
 export const outstandingReport = [protect, requirePerm("finance:read"), async (req, res) => {
-  const invoices = await Invoice.find({ status: { $in: ["issued", "partially_paid", "overdue"] } })
-    .sort({ dueDate: 1 });
-  sendCSV(res, "cakestyles-outstanding.csv", invoices, [
+  const invoices = await Invoice.find({
+    status: { $in: ["issued", "partially_paid", "overdue"] },
+    ...outletScope(),
+  }).sort({ dueDate: 1 });
+  sendCSV(res, "demo-outstanding.csv", invoices, [
     { label: "invoiceNumber", key: "invoiceNumber" },
     { label: "customer", get: (i) => i.customerSnapshot.name },
     { label: "phone", get: (i) => i.customerSnapshot.phone },
-    { label: "date", get: (i) => i.createdAt.toISOString().slice(0, 10) },
+    { label: "date", get: (i) => istDateString(i.createdAt) },
     { label: "dueDate", key: "dueDate" },
     { label: "total", key: "total" },
     { label: "amountPaid", key: "amountPaid" },
@@ -94,10 +104,15 @@ export const profitabilityReport = [protect, requirePerm("analytics:read"), asyn
   const { from, to } = resolveRange(req.query);
   const [orders, expenses] = await Promise.all([
     Order.find(orderFilter(req)),
-    Expense.find({ date: { $gte: istDateString(from), $lte: istDateString(to) } }),
+    Expense.find({ date: { $gte: istDateString(from), $lte: istDateString(to) }, ...outletScope() }),
   ]);
 
-  const sales = round2(orders.filter((o) => !EXCLUDED.includes(o.status)).reduce((s, o) => s + o.grandTotal, 0));
+  // Net sales excludes tax collected for the government.
+  const sales = round2(
+    orders
+      .filter((o) => !EXCLUDED.includes(o.status))
+      .reduce((s, o) => s + ((o.grandTotal || 0) - (o.taxTotal || 0)), 0)
+  );
   const expenseRows = expenses.map((e) => ({ month: e.date.slice(0, 7), category: e.category, description: e.description, amount: e.amount }));
   const expensesTotal = round2(expenses.reduce((s, e) => s + e.amount, 0));
 
@@ -108,7 +123,7 @@ export const profitabilityReport = [protect, requirePerm("analytics:read"), asyn
     ...expenseRows.map((e) => ({ metric: `Expense: ${e.category}`, value: e.amount })),
   ];
 
-  sendCSV(res, "cakestyles-profitability.csv", rows, [
+  sendCSV(res, "demo-profitability.csv", rows, [
     { label: "metric", key: "metric" },
     { label: "value", key: "value" },
   ]);
@@ -120,10 +135,12 @@ export const profitabilityReport = [protect, requirePerm("analytics:read"), asyn
 // range selector (range=30d, this_month, …) like every other report.
 export const expensesReport = [protect, requirePerm("expenses:read"), async (req, res) => {
   const { from, to } = resolveRange(req.query);
-  const expenses = await Expense.find({ date: { $gte: istDateString(from), $lte: istDateString(to) } })
-    .sort({ date: -1 });
+  const expenses = await Expense.find({
+    date: { $gte: istDateString(from), $lte: istDateString(to) },
+    ...outletScope(),
+  }).sort({ date: -1 });
 
-  sendCSV(res, "cakestyles-expenses.csv", expenses, [
+  sendCSV(res, "demo-expenses.csv", expenses, [
     { label: "date", key: "date" },
     { label: "category", key: "category" },
     { label: "description", key: "description" },
@@ -157,11 +174,12 @@ export const customerStatement = [protect, requirePerm("analytics:read"), async 
 
   const { from, to } = resolveRange(req.query);
   const range = { $gte: from, $lte: to };
+  const outlet = outletScope();
   const [orders, invoices] = await Promise.all([
-    Order.find({ customer: customer._id, createdAt: range }).sort({ createdAt: 1 }),
+    Order.find({ customer: customer._id, createdAt: range, ...outlet }).sort({ createdAt: 1 }),
     // An invoice raised from an order mirrors money those order rows already
     // carry; only standalone invoices would otherwise be missing entirely.
-    Invoice.find({ customer: customer._id, order: null, createdAt: range }).sort({ createdAt: 1 }),
+    Invoice.find({ customer: customer._id, order: null, createdAt: range, ...outlet }).sort({ createdAt: 1 }),
   ]);
 
   const lines = [
@@ -170,7 +188,7 @@ export const customerStatement = [protect, requirePerm("analytics:read"), async 
       row: {
         customer: o.customerSnapshot.name,
         phone: o.customerSnapshot.phone,
-        date: o.createdAt.toISOString().slice(0, 10),
+        date: istDateString(o.createdAt),
         type: "Order",
         reference: o.orderNumber,
         status: o.status,
@@ -182,7 +200,9 @@ export const customerStatement = [protect, requirePerm("analytics:read"), async 
         delivery: o.deliveryFee,
         total: o.grandTotal,
         amountPaid: o.amountPaid,
-        balanceDue: round2(Math.max(0, o.grandTotal - o.amountPaid)),
+        balanceDue: ["cancelled", "refunded"].includes(o.status)
+          ? 0
+          : round2(Math.max(0, o.grandTotal - o.amountPaid)),
         dueDate: "",
       },
     })),
@@ -191,7 +211,7 @@ export const customerStatement = [protect, requirePerm("analytics:read"), async 
       row: {
         customer: i.customerSnapshot.name,
         phone: i.customerSnapshot.phone,
-        date: i.createdAt.toISOString().slice(0, 10),
+        date: istDateString(i.createdAt),
         type: "Invoice",
         reference: i.invoiceNumber,
         status: i.status,
@@ -203,7 +223,7 @@ export const customerStatement = [protect, requirePerm("analytics:read"), async 
         delivery: 0,
         total: i.total,
         amountPaid: i.amountPaid,
-        balanceDue: i.balanceDue,
+        balanceDue: i.status === "cancelled" ? 0 : i.balanceDue,
         dueDate: i.dueDate,
       },
     })),
@@ -212,7 +232,7 @@ export const customerStatement = [protect, requirePerm("analytics:read"), async 
   // Orders and invoices interleaved in one chronological statement.
   const rows = lines.sort((a, b) => a.at - b.at).map((entry) => entry.row);
 
-  sendCSV(res, `cakestyles-statement-${fileSafe(customer.name)}.csv`, rows, [
+  sendCSV(res, `demo-statement-${fileSafe(customer.name)}.csv`, rows, [
     { label: "customer", key: "customer" },
     { label: "phone", key: "phone" },
     { label: "date", key: "date" },
@@ -237,7 +257,7 @@ export const customerStatement = [protect, requirePerm("analytics:read"), async 
 // customer list — names, phones, emails — to anyone who requested the URL.
 export const customersReport = [protect, requirePerm("customers:read"), async (req, res) => {
   const customers = await Customer.find({ active: true }).lean();
-  sendCSV(res, "cakestyles-customers.csv", customers, [
+  sendCSV(res, "demo-customers.csv", customers, [
     { label: "name", key: "name" },
     { label: "phone", key: "phone" },
     { label: "email", key: "email" },

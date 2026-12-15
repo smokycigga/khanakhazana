@@ -83,7 +83,7 @@ export function Preloader() {
       <div className="pl-inner text-center">
         <div className="overflow-hidden">
           <div className="font-display text-5xl sm:text-6xl text-cream-50 flex">
-            {"Cakestyles".split("").map((ch, i) => (
+            {"Demo".split("").map((ch, i) => (
               <span key={i} className="pl-letter inline-block">
                 {ch}
               </span>

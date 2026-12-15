@@ -10,6 +10,8 @@ const toLocalDate = (date) => {
   return `${year}-${month}-${day}`;
 };
 
+const DEFAULT_DELIVERY_SLOTS = ["10:00 - 13:00", "13:00 - 17:00", "17:00 - 20:00"];
+
 const normaliseSlot = (slot) => {
   if (typeof slot === "string") return { value: slot, label: slot };
   if (!slot || typeof slot !== "object") return null;
@@ -60,9 +62,11 @@ export default function SlotPicker({
   const configuredSlots = settings?.[type]?.slots ?? settings?.pickup?.slots ?? [];
   const slotSource = Array.isArray(slotsOverride)
     ? slotsOverride
-    : Array.isArray(configuredSlots)
+    : Array.isArray(configuredSlots) && configuredSlots.length > 0
       ? configuredSlots
-      : [];
+      : type === "delivery"
+        ? DEFAULT_DELIVERY_SLOTS
+        : [];
   const slots = slotSource.map(normaliseSlot).filter(Boolean);
   const selectedSlot = slots.some((availableSlot) => availableSlot.value === slot) ? slot : "";
   const wording = type === "delivery" ? "delivery" : "pickup";

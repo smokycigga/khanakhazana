@@ -5,11 +5,15 @@ import Invoice from "../models/Invoice.js";
 import { escapeSearchRegex } from "../utils/search.js";
 import Order from "../models/Order.js";
 import Customer from "../models/Customer.js";
+import Product from "../models/Product.js";
 import Setting from "../models/Setting.js";
 import { INVOICE_STATUSES, PAYMENT_METHODS } from "../config/constants.js";
 import { protect, requirePerm } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { writeAudit } from "../utils/audit.js";
+import { istDateString } from "../utils/dates.js";
+import { splitGst, supplyTypeFor } from "../utils/gst.js";
+import { syncStockForOrderStatus } from "../utils/inventory.js";
 import { nextInvoiceNumber } from "../utils/numbers.js";
 import { computeInvoiceTotals, invoiceTotalsFromOrder, paymentStatusFor, round2, sumPayments } from "../utils/pricing.js";
 import { invoiceStatusFor } from "../utils/paymentSync.js";
@@ -82,8 +86,14 @@ const mirrorPaymentToOrder = async (invoice, { amount, method, ref, note, date, 
   if (!invoice.order) return;
   const order = await Order.findById(invoice.order);
   if (!order) return;
+  if (["cancelled", "refunded"].includes(order.status)) return;
+
+  const remaining = Math.max(0, round2((order.grandTotal || 0) - (order.amountPaid || 0)));
+  const applied = Math.min(round2(amount), remaining);
+  if (applied <= 0.001) return;
+
   order.payment.payments.push({
-    amount,
+    amount: applied,
     method,
     ref: ref || "",
     note: note || `Via invoice ${invoice.invoiceNumber}`,
@@ -94,6 +104,7 @@ const mirrorPaymentToOrder = async (invoice, { amount, method, ref, note, date, 
   order.amountPaid = sumPayments(order.payment.payments);
   order.payment.status = paymentStatusFor(order.grandTotal, order.amountPaid);
 
+  const previousStatus = order.status;
   // Money arriving through the invoice has to move the order along as well,
   // otherwise a fully paid order sits in the queue as "Pending Payment"
   // forever. Mirrors the promotion in orderController.recordPayment.
@@ -106,6 +117,17 @@ const mirrorPaymentToOrder = async (invoice, { amount, method, ref, note, date, 
     });
   }
   await order.save();
+
+  if (previousStatus === "pending_payment" && order.status === "confirmed") {
+    try {
+      await syncStockForOrderStatus(order, previousStatus, {
+        userId: user?._id,
+        name: user?.name,
+      });
+    } catch (err) {
+      console.error("Stock sync failed for order", order.orderNumber, err.message);
+    }
+  }
 };
 
 /**
@@ -182,7 +204,7 @@ const updateSchema = z.object({
  * whenever an invoice is read or edited so a moved due date takes effect.
  */
 export const applyOverdue = (invoice) => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = istDateString();
   const open = invoice.status === "issued" || invoice.status === "partially_paid";
   if (open && invoice.balanceDue > 0 && invoice.dueDate && invoice.dueDate < today) {
     invoice.status = "overdue";
@@ -191,14 +213,59 @@ export const applyOverdue = (invoice) => {
   return false;
 };
 
+const resolveHsnFromLines = async (lines = []) => {
+  const direct = lines.map((l) => String(l?.hsn || "").trim()).filter(Boolean);
+  if (direct.length > 0) return direct[0];
+
+  const productIds = [
+    ...new Set(
+      lines
+        .map((l) => (l?.product && mongoose.isValidObjectId(l.product) ? String(l.product) : null))
+        .filter(Boolean)
+    ),
+  ];
+  if (productIds.length === 0) return "";
+  const products = await Product.find({ _id: { $in: productIds } }).select("hsn").lean();
+  const hsnById = new Map(products.map((p) => [String(p._id), String(p.hsn || "").trim()]));
+  for (const id of productIds) {
+    const code = hsnById.get(id);
+    if (code) return code;
+  }
+  return "";
+};
+
+const buildTaxMeta = ({ totals, settings, order = null, hsn = "", placeOfSupply = "", customerStateCode = "" }) => {
+  const storeStateCode = settings.tax?.stateCode || "";
+  const resolvedPos = placeOfSupply || customerStateCode || storeStateCode;
+  const supplyType = supplyTypeFor({ storeStateCode, placeOfSupply: resolvedPos });
+  const inclusive = Boolean(totals.tax?.inclusive);
+  // On orders with a delivery fee, only goods were taxed when tax is exclusive.
+  const taxableValue = !inclusive && order?.deliveryFee > 0
+    ? round2(Math.max(0, (Number(order.subtotal) || 0) - (Number(order.discount) || 0)))
+    : round2(Math.max(0, (Number(totals.total) || 0) - (Number(totals.tax?.amount) || 0)));
+  const rate = Number(totals.tax?.rate) || 0;
+
+  return {
+    taxBreakup: splitGst({ taxableValue, rate, supplyType }),
+    storeGstin: settings.tax?.gstin || "",
+    placeOfSupply: resolvedPos,
+    hsn: hsn || "",
+  };
+};
+
 // Assembles the stored document around an already-computed set of totals, so
 // order-derived and standalone invoices share one shape.
-const assembleInvoice = ({ customer, order, totals, dueDate, notes, user, invoiceNumber }) => ({
+const assembleInvoice = ({ customer, customerSnapshot, order, totals, taxMeta, dueDate, notes, user, invoiceNumber }) => ({
   invoiceNumber,
-  customer: customer._id,
-  customerSnapshot: { name: customer.name, phone: customer.phone, email: customer.email || "" },
+  ...(customer?._id ? { customer: customer._id } : {}),
+  customerSnapshot: customerSnapshot || {
+    name: customer?.name || "Walk-in",
+    phone: customer?.phone || "",
+    email: customer?.email || "",
+  },
   order: order?._id || null,
   ...totals,
+  ...taxMeta,
   amountPaid: 0,
   balanceDue: totals.total,
   dueDate: dueDate || "",
@@ -211,11 +278,14 @@ const buildInvoice = async ({ customer, order, lines, discount, taxRate, dueDate
   const settings = await Setting.getSettings();
   const rate = taxRate != null ? taxRate : settings.tax.enabled ? settings.tax.rate : 0;
   const totals = computeInvoiceTotals({ lines, taxRate: rate, taxLabel: settings.tax.label, discount });
+  const hsn = await resolveHsnFromLines(lines);
+  const taxMeta = buildTaxMeta({ totals, settings, hsn });
 
   return assembleInvoice({
     customer,
     order,
     totals,
+    taxMeta,
     dueDate,
     notes,
     user,
@@ -277,12 +347,19 @@ export const getOne = [protect, requirePerm("finance:read"), async (req, res) =>
 export const fromOrder = [protect, requirePerm("finance:write"), async (req, res) => {
   const order = await Order.findById(req.params.orderId).populate("customer");
   if (!order) return res.status(404).json({ message: "Order not found" });
+  if (["cancelled", "refunded"].includes(order.status)) {
+    return res.status(400).json({ message: `Cannot invoice a ${order.status} order` });
+  }
   if (order.invoice) {
     return res.status(400).json({ message: "This order already has an invoice" });
   }
 
-  const customer = order.customer || await Customer.findOne({ phone: order.customerSnapshot.phone });
-  if (!customer) return res.status(400).json({ message: "Order has no linked customer" });
+  const phone = String(order.customerSnapshot?.phone || "").trim();
+  const customer = order.customer || (phone ? await Customer.findOne({ phone }) : null);
+  const allowWalkIn = !customer && order.source === "walk_in" && Boolean(order.customerSnapshot?.name);
+  if (!customer && !allowWalkIn) {
+    return res.status(400).json({ message: "Order has no linked customer" });
+  }
 
   // Claim the order before the invoice exists. The check above and the write at
   // the end used to sit either side of the whole assembly, so two requests for
@@ -304,10 +381,21 @@ export const fromOrder = [protect, requirePerm("finance:write"), async (req, res
   const settings = await Setting.getSettings();
   let invoice;
   try {
+    const totals = invoiceTotalsFromOrder(order, settings.tax.label);
+    const hsn = await resolveHsnFromLines(order.items || []);
+    const taxMeta = buildTaxMeta({ totals, settings, order, hsn });
+    const customerSnapshot = {
+      name: customer?.name || order.customerSnapshot?.name || "Walk-in",
+      phone: customer?.phone || order.customerSnapshot?.phone || "",
+      email: customer?.email || order.customerSnapshot?.email || "",
+    };
+
     const doc = assembleInvoice({
       customer,
+      customerSnapshot,
       order,
-      totals: invoiceTotalsFromOrder(order, settings.tax.label),
+      totals,
+      taxMeta,
       dueDate: order.fulfilment.date,
       user: req.user,
       invoiceNumber: await nextInvoiceNumber(settings.invoice.prefix),
@@ -397,11 +485,41 @@ export const update = [protect, requirePerm("finance:write"), validate(updateSch
     return res.status(400).json({ message: `Discount cannot exceed the subtotal of ₹${subtotal}` });
   }
 
-  const totals = computeInvoiceTotals({
-    lines: req.body.lines,
-    taxRate: rate,
-    taxLabel: settings.tax.label,
-    discount,
+  const inclusive = Boolean(invoice.tax?.inclusive);
+  const taxLabel = invoice.tax?.label || settings.tax.label;
+  let totals;
+  if (inclusive) {
+    const computedLines = req.body.lines.map((l) => ({
+      ...l,
+      amount: round2(Number(l.unitPrice) * Number(l.quantity)),
+    }));
+    const discountAmount = Math.min(round2(Number(discount) || 0), subtotal);
+    const total = round2(subtotal - discountAmount);
+    const taxAmount = rate > 0 ? round2(total - total / (1 + rate / 100)) : 0;
+    totals = {
+      lines: computedLines,
+      subtotal,
+      discount: discountAmount,
+      tax: { rate, label: taxLabel, amount: taxAmount, inclusive: true },
+      total,
+    };
+  } else {
+    totals = computeInvoiceTotals({
+      lines: req.body.lines,
+      taxRate: rate,
+      taxLabel,
+      discount,
+    });
+    totals.tax.inclusive = false;
+  }
+
+  const hsn = (await resolveHsnFromLines(req.body.lines)) || invoice.hsn || "";
+  const taxMeta = buildTaxMeta({
+    totals,
+    settings,
+    hsn,
+    placeOfSupply: invoice.placeOfSupply,
+    customerStateCode: invoice.customerStateCode,
   });
 
   const before = invoice.toObject();
@@ -418,6 +536,10 @@ export const update = [protect, requirePerm("finance:write"), validate(updateSch
   invoice.discount = totals.discount;
   invoice.tax = totals.tax;
   invoice.total = totals.total;
+  invoice.taxBreakup = taxMeta.taxBreakup;
+  invoice.storeGstin = invoice.storeGstin || taxMeta.storeGstin;
+  invoice.placeOfSupply = taxMeta.placeOfSupply;
+  invoice.hsn = taxMeta.hsn;
   invoice.balanceDue = Math.max(0, round2(totals.total - invoice.amountPaid));
   if (req.body.dueDate !== undefined) invoice.dueDate = req.body.dueDate || "";
   if (req.body.notes !== undefined) invoice.notes = req.body.notes || "";
@@ -529,6 +651,13 @@ export const updateStatus = [protect, requirePerm("finance:write"), validate(sta
   if (invoice.status === "cancelled" && req.body.status !== "cancelled") {
     return res.status(400).json({ message: "A cancelled invoice cannot change status" });
   }
+  if (
+    invoice.status === "paid" &&
+    invoice.balanceDue <= 0.001 &&
+    ["draft", "issued", "partially_paid", "overdue"].includes(req.body.status)
+  ) {
+    return res.status(400).json({ message: "A settled invoice cannot be reverted to unpaid" });
+  }
 
   const before = invoice.toObject();
 
@@ -591,10 +720,10 @@ export const remove = [protect, requirePerm("finance:write"), async (req, res) =
 
 export const exportCsv = [protect, requirePerm("finance:read"), async (req, res) => {
   const invoices = await Invoice.find().populate("customer", "name phone").sort({ createdAt: -1 });
-  sendCSV(res, "cakestyles-invoices.csv", invoices, [
+  sendCSV(res, "demo-invoices.csv", invoices, [
     { label: "invoiceNumber", key: "invoiceNumber" },
     { label: "customer", get: (i) => i.customerSnapshot?.name || "" },
-    { label: "date", get: (i) => i.createdAt.toISOString().slice(0, 10) },
+    { label: "date", get: (i) => istDateString(i.createdAt) },
     { label: "dueDate", key: "dueDate" },
     { label: "total", key: "total" },
     { label: "amountPaid", key: "amountPaid" },

@@ -1,7 +1,7 @@
-# Cakestyles Production E2E Test Guide
+# Demo Production E2E Test Guide
 
 ## ✅ Production Backend Status
-- **URL**: https://cakestyles.vercel.app
+- **URL**: https://demo.vercel.app
 - **Backend**: ✅ Connected to MongoDB
 - **Health Check**: ✅ OK
 - **Admin Login**: ✅ Working
@@ -12,10 +12,10 @@
 ## 🧪 Manual Browser Tests (Step by Step)
 
 ### TEST 1: Admin Login ✅
-1. Open: https://cakestyles.vercel.app/admin/login
+1. Open: https://demo.vercel.app/admin/login
 2. Enter:
-   - Email: `owner@cakestyles.test`
-   - Password: `Cakestyles@123`
+   - Email: `owner@demo.test`
+   - Password: `Demo@123`
 3. Click "Sign in"
 4. ✅ Expected: Dashboard appears
 
@@ -35,7 +35,7 @@
    - Or change price by ₹10
    - Click "Save"
 2. ✅ Expected: Success message shown
-3. Open new browser tab: https://cakestyles.vercel.app/menu
+3. Open new browser tab: https://demo.vercel.app/menu
 4. Find the product you just edited
 5. ✅ Expected: Changes appear immediately
 6. **This confirms: Admin → Database → Frontend sync works**
@@ -61,7 +61,7 @@
 ---
 
 ### TEST 5: Verify New Product on Frontend
-1. Go to: https://cakestyles.vercel.app/menu
+1. Go to: https://demo.vercel.app/menu
 2. Look for "E2E Test Chocolate Cake"
 3. ✅ Expected: Product card appears with correct price ₹599
 4. Click on the product card
@@ -140,7 +140,7 @@
 
 ### TEST 10: Track Order from Frontend (Optional)
 1. Copy the Order ID from confirmation page or admin
-2. Go to: https://cakestyles.vercel.app/track
+2. Go to: https://demo.vercel.app/track
 3. Paste the Order ID
 4. Click "Track Order"
 5. ✅ Expected: Order details appear with status "Confirmed"
@@ -159,7 +159,7 @@
    - Click "Use my current location" button
    - ✅ Expected: Browser shows permission popup:
      ```
-     cakestyles.vercel.app is asking to
+     demo.vercel.app is asking to
      Know your location
      [Block] [Allow]
      ```
@@ -232,7 +232,7 @@
 3. Click "Delete" or trash icon
 4. Confirm deletion
 5. ✅ Expected: Product removed from list
-6. Go to frontend: https://cakestyles.vercel.app/menu
+6. Go to frontend: https://demo.vercel.app/menu
 7. Search for the product
 8. ✅ Expected: Product no longer appears
 9. **This confirms: Admin delete → Frontend sync works**

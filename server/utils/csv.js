@@ -10,7 +10,7 @@ const escapeCell = (value) => {
   // Numbers are numbers: -500 must stay a number, not become '−500 text.
   if (typeof value === "number") return String(value);
   let s = String(value);
-  if (FORMULA_LEAD.test(s)) s = `'${s}`;
+  if (FORMULA_LEAD.test(s) || FORMULA_LEAD.test(s.trimStart())) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
@@ -24,8 +24,13 @@ export const toCSV = (rows, columns) => {
 };
 
 export const sendCSV = (res, filename, rows, columns) => {
+  const safeFilename =
+    String(filename || "export.csv")
+      .replace(/[^a-zA-Z0-9._-]/g, "_")
+      .replace(/^\.+/, "")
+      .slice(0, 120) || "export.csv";
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
-  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  res.setHeader("Content-Disposition", `attachment; filename="${safeFilename}"`);
   res.send(toCSV(rows, columns));
 };
 

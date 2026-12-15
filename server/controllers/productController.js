@@ -10,6 +10,7 @@ import {
 } from "../config/constants.js";
 import { protect, requirePerm } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
+import { currentOutletId } from "../models/base.js";
 import { slugify } from "../utils/misc.js";
 import { writeAudit } from "../utils/audit.js";
 import { sendCSV } from "../utils/csv.js";
@@ -41,8 +42,20 @@ const productFields = {
   tags: z.array(z.string()).optional(),
   prepTimeHours: z.number().min(0).optional(),
   taxRate: z.number().min(0).max(100).nullable().optional(),
+  hsn: z.string().max(30).optional(),
+  outlets: z.array(z.string().regex(/^[a-f\d]{24}$/i, "Invalid outlet id")).optional(),
   costPrice: z.number().min(0).nullable().optional(),
   b2bPrice: z.number().min(0).nullable().optional(),
+  // Which station cooks this. Drives KOT routing.
+  station: z.string().max(60).optional(),
+  // The item id this product carries on each aggregator's menu. Without it an
+  // inbound Zomato/Swiggy order cannot be matched back to a product.
+  externalIds: z
+    .object({
+      zomato: z.string().max(120).optional(),
+      swiggy: z.string().max(120).optional(),
+    })
+    .optional(),
   internalNotes: z.string().optional(),
   status: z.enum(PRODUCT_STATUS).optional(),
   publishAt: z.string().nullable().optional(),
@@ -54,7 +67,8 @@ const updateSchema = z.object(productFields).partial();
 
 const AUDIT_FIELDS = [
   "name", "basePrice", "category", "availability", "orderability", "featured",
-  "status", "variants", "addOns", "taxRate", "costPrice", "b2bPrice",
+  "status", "variants", "addOns", "taxRate", "hsn", "outlets", "costPrice", "b2bPrice",
+  "station", "externalIds",
 ];
 
 // Scheduled products auto-appear once publishAt passes.
@@ -91,6 +105,7 @@ const uniqueSlug = async (base) => {
 const toPublicProduct = (product) => {
   const obj = typeof product.toObject === "function" ? product.toObject() : { ...product };
   delete obj.b2bPrice;
+  delete obj.externalIds;
   if (Array.isArray(obj.variants)) {
     obj.variants = obj.variants.map(({ b2bPrice, ...variant }) => variant);
   }
@@ -123,18 +138,23 @@ export const listPublic = async (req, res) => {
   }
   if (req.query.featured === "1") scope.featured = true;
 
+  const outletId = currentOutletId();
+
   // Visibility used to be merged into the same $or as the search terms, which
   // meant a search could widen past the published filter. Keeping it as its own
   // $and clause makes the two independent.
   const scopeFilter = (searchClause) => {
     const clauses = [publicFilter()];
+    if (outletId) {
+      clauses.push({ $or: [{ outlets: { $size: 0 } }, { outlets: outletId }] });
+    }
     if (searchClause) clauses.push(searchClause);
     return { ...scope, $and: clauses };
   };
 
   const menuQuery = (filter) =>
     Product.find(filter)
-      .select("-costPrice -internalNotes -b2bPrice")
+      .select("-costPrice -internalNotes -b2bPrice -externalIds")
       .sort({ featured: -1, name: 1 })
       .lean();
 
@@ -161,7 +181,7 @@ export const listPublic = async (req, res) => {
     if (ranked.length > 0) {
       const rankById = new Map(ranked.map((entry, index) => [String(entry._id), { ...entry, salesRank: index + 1 }]));
       const rankedProducts = await Product.find({ ...filter, _id: { $in: ranked.map((entry) => entry._id) } })
-        .select("-costPrice -internalNotes -b2bPrice")
+        .select("-costPrice -internalNotes -b2bPrice -externalIds")
         .lean();
       const products = rankedProducts
         .map((product) => {
@@ -179,7 +199,7 @@ export const listPublic = async (req, res) => {
     }
 
     const featuredProducts = await Product.find({ ...filter, featured: true })
-      .select("-costPrice -internalNotes -b2bPrice")
+      .select("-costPrice -internalNotes -b2bPrice -externalIds")
       .sort({ name: 1 })
       .limit(limit)
       .lean();
@@ -195,7 +215,7 @@ export const listPublic = async (req, res) => {
     // back to the newest published items; the client tags anything that is not
     // a sales ranking as SIGNATURE, so this stays honest.
     const newest = await Product.find(filter)
-      .select("-costPrice -internalNotes -b2bPrice")
+      .select("-costPrice -internalNotes -b2bPrice -externalIds")
       .sort({ createdAt: -1 })
       .limit(limit)
       .lean();
@@ -246,7 +266,7 @@ export const getPublic = async (req, res) => {
     slug: req.params.slug,
     ...publicCatalogFilter(categories.map((category) => category._id)),
   })
-    .select("-costPrice -internalNotes -b2bPrice")
+    .select("-costPrice -internalNotes -b2bPrice -externalIds")
     .lean();
   if (!product) return res.status(404).json({ message: "Product not found" });
   res.json({ product: withCategory(product, categories) });
@@ -409,7 +429,7 @@ export const bulkUpdate = [protect, requirePerm("catalog:write"), validate(bulkS
 
 export const exportCsv = [protect, requirePerm("catalog:read"), async (req, res) => {
   const products = await Product.find().populate("category", "name").sort({ name: 1 });
-  sendCSV(res, "cakestyles-products.csv", products, [
+  sendCSV(res, "demo-products.csv", products, [
     { label: "name", key: "name" },
     { label: "sku", key: "sku" },
     { label: "category", get: (p) => p.category?.name || "" },
@@ -425,6 +445,8 @@ export const exportCsv = [protect, requirePerm("catalog:read"), async (req, res)
     { label: "addOns", get: (p) => p.addOns.map((a) => `${a.name}=${a.price}`).join("|") },
     { label: "prepTimeHours", key: "prepTimeHours" },
     { label: "taxRate", get: (p) => p.taxRate ?? "" },
+    { label: "hsn", key: "hsn" },
+    { label: "outlets", get: (p) => (p.outlets || []).map(String).join("|") },
     { label: "b2bPrice", get: (p) => p.b2bPrice ?? "" },
     { label: "b2bVariants", get: (p) => p.variants.filter((v) => v.b2bPrice != null).map((v) => `${v.name}=${v.b2bPrice}`).join("|") },
   ]);
@@ -447,9 +469,12 @@ export const importCsv = [protect, requirePerm("catalog:write"), validate(import
       const categoryName = String(row.category || "").trim();
       if (!name || !categoryName) throw new Error("name and category are required");
 
-      let category = await Category.findOne({ slug: slugify(categoryName) });
+      const catSlug = slugify(categoryName);
+      if (!catSlug) throw new Error("Invalid category name");
+
+      let category = await Category.findOne({ slug: catSlug });
       if (!category) {
-        category = await Category.create({ name: categoryName, slug: slugify(categoryName) });
+        category = await Category.create({ name: categoryName, slug: catSlug });
       }
 
       const doc = {
@@ -466,7 +491,14 @@ export const importCsv = [protect, requirePerm("catalog:write"), validate(import
         tags: String(row.tags || "").split("|").map((t) => t.trim()).filter(Boolean),
         prepTimeHours: Number(row.prepTimeHours) || 24,
         taxRate: row.taxRate === "" || row.taxRate == null ? null : Number(row.taxRate),
+        hsn: String(row.hsn || "").trim(),
       };
+      if (row.outlets !== undefined) {
+        doc.outlets = String(row.outlets || "")
+          .split("|")
+          .map((id) => id.trim())
+          .filter((id) => /^[a-f\d]{24}$/i.test(id));
+      }
 
       if (row.variants) {
         doc.variants = String(row.variants).split("|").map((v) => {

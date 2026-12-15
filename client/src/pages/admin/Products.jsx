@@ -31,7 +31,14 @@ export default function Products() {
   const [importText, setImportText] = useState("");
   const fileRef = useRef(null);
 
-  const load = () => api.get("/products/admin", { params: search ? { search } : {} }).then((r) => setProducts(r.data.products));
+  const load = () =>
+    api
+      .get("/products/admin", { params: search ? { search } : {} })
+      .then((r) => setProducts(r.data.products))
+      .catch((err) => {
+        toast.error(errMsg(err));
+        setProducts([]);
+      });
 
   // Debounce on the search state itself. Calling setTimeout(load, 200) from
   // onChange captured a stale closure and lagged one keystroke behind.
@@ -88,14 +95,40 @@ export default function Products() {
     }
   };
 
+  const parseCsvLine = (line) => {
+    const cells = [];
+    let current = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === "," && !inQuotes) {
+        cells.push(current.trim());
+        current = "";
+      } else {
+        current += ch;
+      }
+    }
+    cells.push(current.trim());
+    return cells;
+  };
+
   const parseCsv = (text) => {
     const lines = text.trim().split(/\r?\n/).filter(Boolean);
     if (lines.length < 2) return [];
-    const headers = lines[0].split(",").map((h) => h.trim());
+    const headers = parseCsvLine(lines[0]);
     return lines.slice(1).map((line) => {
-      const cells = line.match(/("([^"]|"")*"|[^,]*)/g)?.filter((_, i) => i % 2 === 0) || line.split(",");
+      const cells = parseCsvLine(line);
       const row = {};
-      headers.forEach((h, i) => (row[h] = (cells[i] || "").trim().replace(/^"|"$/g, "")));
+      headers.forEach((h, i) => {
+        row[h] = cells[i] ?? "";
+      });
       return row;
     });
   };
@@ -131,7 +164,7 @@ export default function Products() {
             {can("catalog:write") && (
               <>
                 <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="w-4 h-4" /> Import CSV</Button>
-                <Button variant="outline" onClick={() => download("/products/export.csv", "cakestyles-products.csv")}><Download className="w-4 h-4" /> Export</Button>
+                <Button variant="outline" onClick={() => download("/products/export.csv", "demo-products.csv")}><Download className="w-4 h-4" /> Export</Button>
                 <Link to="/admin/products/new" className="inline-flex items-center gap-1.5 bg-wine-700 hover:bg-wine-800 text-white font-medium text-sm px-4 py-2 rounded-xl transition-colors">
                   <Plus className="w-4 h-4" /> Add Product
                 </Link>

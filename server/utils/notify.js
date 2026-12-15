@@ -15,9 +15,7 @@
 //     waiting on the response, so a slow SMTP server cannot hold the order.
 
 import Setting from "../models/Setting.js";
-
-// Where alerts go if nobody has set anything up yet.
-const DEFAULT_ALERT_EMAILS = ["simran299.bhansali@gmail.com"];
+import { currentTenantId } from "../models/base.js";
 
 // Enough for a small cake shop: an order can be big, but not endless.
 const MAX_ALERT_ITEMS = 12;
@@ -40,7 +38,7 @@ const smtpConfig = () => {
     port,
     secure: env("SMTP_SECURE") === "true" || port === 465,
     auth: { user, pass },
-    from: env("SMTP_FROM") || `Cakestyles <${user}>`,
+    from: env("SMTP_FROM") || `Demo <${user}>`,
   };
 };
 
@@ -67,10 +65,9 @@ export const alertRecipients = async () => {
     const saved = (settings.alerts?.emails || []).map((email) => String(email).trim()).filter(Boolean);
     if (saved.length > 0) return saved;
   } catch {
-    // Settings unavailable — fall through to env, then the built-in address.
+    // Settings unavailable — fall through to env.
   }
-  const fromEnv = env("ORDER_ALERT_EMAILS").split(/[,;\s]+/).filter(Boolean);
-  return fromEnv.length > 0 ? fromEnv : DEFAULT_ALERT_EMAILS;
+  return env("ORDER_ALERT_EMAILS").split(/[,;\s]+/).filter(Boolean);
 };
 
 /** What is set up right now — surfaced in Settings so nothing is a guess. */
@@ -212,10 +209,14 @@ const sendEmail = async (alert) => {
   const config = smtpConfig();
   if (!config) return { channel: "email", ok: false, skipped: "SMTP not configured" };
 
+  const recipients = await alertRecipients();
+  if (recipients.length === 0) {
+    return { channel: "email", ok: false, skipped: "No alert recipients configured" };
+  }
+
   // Imported lazily so a missing dependency degrades to a reported channel
   // rather than crashing the whole API at boot.
   const { default: nodemailer } = await import("nodemailer");
-  const recipients = await alertRecipients();
 
   const transport = nodemailer.createTransport({
     host: config.host,
@@ -227,29 +228,36 @@ const sendEmail = async (alert) => {
     socketTimeout: 8000,
   });
 
-  const info = await transport.sendMail({
-    from: config.from,
-    to: recipients.join(", "),
-    subject: alert.subject,
-    text: alert.text,
-    html: alert.html,
-  });
+  try {
+    const info = await transport.sendMail({
+      from: config.from,
+      to: recipients.join(", "),
+      subject: alert.subject,
+      text: alert.text,
+      html: alert.html,
+    });
 
-  return { channel: "email", ok: true, detail: `sent to ${recipients.join(", ")}`, id: info.messageId };
+    return { channel: "email", ok: true, detail: `sent to ${recipients.join(", ")}`, id: info.messageId };
+  } finally {
+    transport.close?.();
+  }
 };
 
 // The chat id is one more thing to look up, and it is discoverable: whoever has
 // messaged the bot most recently is the person who should get the alerts.
-let cachedChatId = "";
+// Scoped per tenant so one business's resolved chat id never leaks to another.
+const cachedChatIds = new Map();
 
 export const resetTelegramChatCache = () => {
-  cachedChatId = "";
+  cachedChatIds.clear();
 };
 
 const resolveTelegramChatId = async (token) => {
   const config = telegramConfig();
   if (config?.chatId) return config.chatId;
-  if (cachedChatId) return cachedChatId;
+  const tenantKey = currentTenantId() || "_default";
+  const cached = cachedChatIds.get(tenantKey);
+  if (cached) return cached;
 
   const response = await fetch(`https://api.telegram.org/bot${token}/getUpdates?limit=20`, {
     signal: AbortSignal.timeout(4000),
@@ -261,8 +269,9 @@ const resolveTelegramChatId = async (token) => {
   if (chats.length === 0) {
     throw new Error("No chat found — open the bot in Telegram and send it any message once");
   }
-  cachedChatId = String(chats[chats.length - 1]);
-  return cachedChatId;
+  const chatId = String(chats[chats.length - 1]);
+  cachedChatIds.set(tenantKey, chatId);
+  return chatId;
 };
 
 const sendTelegram = async (alert) => {
@@ -358,7 +367,7 @@ export const sendAlert = async (alert) => {
 // Events
 // ---------------------------------------------------------------------------
 
-const adminUrl = () => env("PUBLIC_APP_URL") || env("APP_URL") || "https://www.cakestyles.in";
+const adminUrl = () => env("PUBLIC_APP_URL") || env("APP_URL") || "https://www.demo.in";
 
 export const notifyOrderPlaced = (order) =>
   sendAlert(formatOrderAlert(order, { adminUrl: adminUrl() })).catch((error) => {
@@ -369,11 +378,11 @@ export const notifyOrderPlaced = (order) =>
 /** Used by the Settings "send test alert" button. */
 export const sendTestAlert = () =>
   sendAlert({
-    subject: "Test alert from Cakestyles",
+    subject: "Test alert from Demo",
     text: "This is a test alert. If you can read this, order notifications are working.",
     html: "<p>This is a test alert. If you can read this, order notifications are working.</p>",
     telegram: "<b>Test alert</b>\nIf you can read this, order notifications are working.",
-    ntfyTitle: "Cakestyles test alert",
+    ntfyTitle: "Demo test alert",
     ntfyBody: "If you can read this, order notifications are working.",
     orderUrl: "",
   });

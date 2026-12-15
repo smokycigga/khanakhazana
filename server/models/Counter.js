@@ -1,11 +1,19 @@
+import "./base.js";
+
 import mongoose from "mongoose";
 
 // Atomic sequences for order and invoice numbers (PRD §13.1: configurable
 // prefix + numbering sequence that never collides).
+//
+// The sequence is per tenant: two businesses both start at CS-2026-0001, which
+// is what their customers expect. A globally unique `key` would have made the
+// second business's first order collide with the first business's.
 const counterSchema = new mongoose.Schema({
-  key: { type: String, required: true, unique: true },
+  key: { type: String, required: true },
   seq: { type: Number, default: 0 },
 });
+
+counterSchema.index({ tenant: 1, key: 1 }, { unique: true });
 
 counterSchema.statics.next = async function (key) {
   // $inc under upsert is atomic, so concurrent orders cannot share a number.

@@ -1,6 +1,8 @@
 import { z } from "zod";
+import mongoose from "mongoose";
 
 import Expense from "../models/Expense.js";
+import { currentOutletId } from "../models/base.js";
 import { escapeSearchRegex } from "../utils/search.js";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "../config/constants.js";
 import { protect, requirePerm } from "../middleware/auth.js";
@@ -23,6 +25,12 @@ const expenseSchema = z.object({
 
 const buildFilter = (query) => {
   const filter = {};
+  const outletId = currentOutletId();
+  if (outletId) {
+    filter.outlet = mongoose.isValidObjectId(outletId)
+      ? new mongoose.Types.ObjectId(String(outletId))
+      : outletId;
+  }
   if (query.category) filter.category = query.category;
   if (query.vendor) filter.vendor = new RegExp(escapeSearchRegex(query.vendor), "i");
   if (query.paymentMethod) filter.paymentMethod = query.paymentMethod;
@@ -35,12 +43,21 @@ const buildFilter = (query) => {
 };
 
 export const list = [protect, requirePerm("expenses:read"), async (req, res) => {
-  const expenses = await Expense.find(buildFilter(req.query)).sort({ date: -1, createdAt: -1 }).limit(500);
+  const filter = buildFilter(req.query);
+  const [expenses, grouped] = await Promise.all([
+    Expense.find(filter).sort({ date: -1, createdAt: -1 }).limit(500),
+    Expense.aggregate([
+      { $match: filter },
+      { $group: { _id: "$category", total: { $sum: "$amount" } } },
+    ]),
+  ]);
 
-  const total = round2(expenses.reduce((s, e) => s + e.amount, 0));
   const byCategory = {};
-  for (const e of expenses) {
-    byCategory[e.category] = round2((byCategory[e.category] || 0) + e.amount);
+  let total = 0;
+  for (const row of grouped) {
+    const amount = round2(row.total);
+    byCategory[row._id] = amount;
+    total = round2(total + amount);
   }
 
   res.json({ expenses, total, byCategory });
@@ -49,6 +66,7 @@ export const list = [protect, requirePerm("expenses:read"), async (req, res) => 
 export const create = [protect, requirePerm("expenses:write"), validate(expenseSchema), async (req, res) => {
   const expense = await Expense.create({
     ...req.body,
+    amount: round2(req.body.amount),
     createdBy: { userId: req.user._id, name: req.user.name },
   });
   await writeAudit({ req, action: "expense.create", entity: "Expense", entityId: expense._id, meta: `₹${expense.amount} ${expense.category}` });
@@ -56,11 +74,14 @@ export const create = [protect, requirePerm("expenses:write"), validate(expenseS
 }];
 
 export const update = [protect, requirePerm("expenses:write"), validate(expenseSchema.partial()), async (req, res) => {
-  const expense = await Expense.findById(req.params.id);
+  const outletId = currentOutletId();
+  const expense = await Expense.findOne({ _id: req.params.id, ...(outletId ? { outlet: outletId } : {}) });
   if (!expense) return res.status(404).json({ message: "Expense not found" });
 
   const before = expense.toObject();
-  Object.assign(expense, req.body);
+  const updates = { ...req.body };
+  if (updates.amount !== undefined) updates.amount = round2(updates.amount);
+  Object.assign(expense, updates);
   await expense.save();
 
   await writeAudit({ req, action: "expense.update", entity: "Expense", entityId: expense._id, before, after: expense.toObject(), fields: ["amount", "category", "date", "description"] });
@@ -68,7 +89,8 @@ export const update = [protect, requirePerm("expenses:write"), validate(expenseS
 }];
 
 export const remove = [protect, requirePerm("expenses:write"), async (req, res) => {
-  const expense = await Expense.findById(req.params.id);
+  const outletId = currentOutletId();
+  const expense = await Expense.findOne({ _id: req.params.id, ...(outletId ? { outlet: outletId } : {}) });
   if (!expense) return res.status(404).json({ message: "Expense not found" });
 
   await expense.deleteOne();
@@ -96,7 +118,7 @@ export const summary = [protect, requirePerm("expenses:read"), async (req, res) 
 
 export const exportCsv = [protect, requirePerm("expenses:read"), async (req, res) => {
   const expenses = await Expense.find(buildFilter(req.query)).sort({ date: -1 });
-  sendCSV(res, "cakestyles-expenses.csv", expenses, [
+  sendCSV(res, "demo-expenses.csv", expenses, [
     { label: "date", key: "date" },
     { label: "category", key: "category" },
     { label: "description", key: "description" },

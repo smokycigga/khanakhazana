@@ -4,6 +4,7 @@ import Invoice from "../models/Invoice.js";
 import Task from "../models/Task.js";
 import Activity from "../models/Activity.js";
 import { protect, requirePerm } from "../middleware/auth.js";
+import { istDateString, startOfIstDay } from "../utils/dates.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXCLUDED_ORDER_STATUSES = new Set(["cancelled", "refunded", "partially_refunded"]);
@@ -154,8 +155,7 @@ const loadCrmData = () => Promise.all([
 
 export const overview = [protect, requirePerm("customers:read"), async (req, res) => {
   const now = new Date();
-  const start = new Date(now);
-  start.setUTCHours(0, 0, 0, 0);
+  const start = startOfIstDay(istDateString(now));
   const [data, taskCounts, activityCount] = await Promise.all([
     loadCrmData(),
     Promise.all([
@@ -169,13 +169,15 @@ export const overview = [protect, requirePerm("customers:read"), async (req, res
   const segments = computeCustomerSegments(customers, orders, invoices, { now });
   const activeOrders = orders.filter((order) => !EXCLUDED_ORDER_STATUSES.has(order.status));
   const outstandingInvoices = invoices.filter((invoice) => OUTSTANDING_INVOICE_STATUSES.has(invoice.status) && Number(invoice.balanceDue) > 0);
+  const outstandingBalance =
+    Math.round(segments.outstanding.reduce((sum, item) => sum + item.outstandingBalance, 0) * 100) / 100;
 
   res.json({
     overview: {
       customers: customers.length,
       orders: activeOrders.length,
       invoicesOutstanding: outstandingInvoices.length,
-      outstandingBalance: Math.round(outstandingInvoices.reduce((sum, invoice) => sum + Number(invoice.balanceDue || 0), 0) * 100) / 100,
+      outstandingBalance,
       tasksOpen: taskCounts[0],
       tasksOverdue: taskCounts[1],
       tasksCompleted: taskCounts[2],

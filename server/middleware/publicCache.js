@@ -16,7 +16,7 @@ const cacheValue = (seconds) =>
   `public, max-age=0, s-maxage=${seconds}, stale-while-revalidate=${seconds * 10}`;
 
 export const publicCache = (seconds = 30) => (req, res, next) => {
-  if (req.method !== "GET" || req.headers.authorization) return next();
+  if (req.method !== "GET" || req.headers.authorization || req.tenantUnresolved) return next();
 
   const value = cacheValue(seconds);
   res.set("Cache-Control", value);
@@ -24,6 +24,7 @@ export const publicCache = (seconds = 30) => (req, res, next) => {
   // both keeps the behaviour identical behind any other proxy in front of it.
   res.set("CDN-Cache-Control", value);
   res.set("Vercel-CDN-Cache-Control", value);
+  res.vary(["x-tenant", "x-outlet", "Host"]);
   next();
 };
 

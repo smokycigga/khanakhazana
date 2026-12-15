@@ -53,17 +53,17 @@ beforeEach(async () => {
 // The Reports page links one card per entry here. A missing route served the
 // card a 404 download, which is how /reports/expenses.csv came to be added.
 const REPORTS = [
-  { path: "sales.csv", filename: "cakestyles-sales.csv", role: "manager", denied: "staff",
+  { path: "sales.csv", filename: "demo-sales.csv", role: "manager", denied: "staff",
     header: ["date", "orderNumber", "customer", "phone", "source", "status", "paymentStatus", "subtotal", "tax", "delivery", "total"] },
-  { path: "products.csv", filename: "cakestyles-product-sales.csv", role: "manager", denied: "staff",
+  { path: "products.csv", filename: "demo-product-sales.csv", role: "manager", denied: "staff",
     header: ["product", "units", "orders", "revenue", "avgSellingPrice"] },
-  { path: "outstanding.csv", filename: "cakestyles-outstanding.csv", role: "accounts", denied: "staff",
+  { path: "outstanding.csv", filename: "demo-outstanding.csv", role: "accounts", denied: "staff",
     header: ["invoiceNumber", "customer", "phone", "date", "dueDate", "total", "amountPaid", "balanceDue", "status"] },
-  { path: "profitability.csv", filename: "cakestyles-profitability.csv", role: "accounts", denied: "staff",
+  { path: "profitability.csv", filename: "demo-profitability.csv", role: "accounts", denied: "staff",
     header: ["metric", "value"] },
-  { path: "expenses.csv", filename: "cakestyles-expenses.csv", role: "accounts", denied: "staff",
+  { path: "expenses.csv", filename: "demo-expenses.csv", role: "accounts", denied: "staff",
     header: ["date", "category", "description", "amount", "vendor", "paymentMethod", "recurring", "notes"] },
-  { path: "customers.csv", filename: "cakestyles-customers.csv", role: "staff", denied: null,
+  { path: "customers.csv", filename: "demo-customers.csv", role: "staff", denied: null,
     header: ["name", "phone", "email", "tags", "leadSource"] },
 ];
 
@@ -302,7 +302,7 @@ describe("GET /api/reports/customer-statement.csv", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers["content-type"]).toBe("text/csv; charset=utf-8");
-    expect(res.headers["content-disposition"]).toBe('attachment; filename="cakestyles-statement-meera-patel.csv"');
+    expect(res.headers["content-disposition"]).toBe('attachment; filename="demo-statement-meera-patel.csv"');
     expect(csvHeader(res.text)).toEqual(HEADER);
   });
 

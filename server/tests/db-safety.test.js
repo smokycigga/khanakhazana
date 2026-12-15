@@ -63,9 +63,9 @@ describe("integration test database safety", () => {
   });
 
   it("refuses any non-loopback host, including one that merely starts like loopback", () => {
-    expect(() => mongoose.connect("mongodb://127.0.0.1.evil.example/cakestyles")).toThrow(/non-loopback/);
-    expect(() => mongoose.connect("mongodb+srv://cluster.example/cakestyles")).toThrow(/non-loopback/);
-    expect(() => mongoose.connect("mongodb://db.internal:27017/cakestyles")).toThrow(/non-loopback/);
+    expect(() => mongoose.connect("mongodb://127.0.0.1.evil.example/demo")).toThrow(/non-loopback/);
+    expect(() => mongoose.connect("mongodb+srv://cluster.example/demo")).toThrow(/non-loopback/);
+    expect(() => mongoose.connect("mongodb://db.internal:27017/demo")).toThrow(/non-loopback/);
   });
 
   it("redacts credentials from the refusal message", () => {

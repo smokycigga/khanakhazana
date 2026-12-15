@@ -25,6 +25,7 @@ const CHANNELS = [
 export default function Settings() {
   const { can, user } = useAuth();
   const [settings, setSettings] = useState(null);
+  const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [alertEmails, setAlertEmails] = useState("");
   const [channels, setChannels] = useState(null);
@@ -36,10 +37,19 @@ export default function Settings() {
       .then((r) => {
         setSettings(r.data.settings);
         setAlertEmails((r.data.settings.alerts?.emails || []).join(", "));
+        setLoadError("");
       })
-      .catch(() => {});
+      .catch((err) => setLoadError(errMsg(err)));
     api.get("/settings/alerts").then((r) => setChannels(r.data.channels)).catch(() => {});
   }, []);
+
+  if (loadError) {
+    return (
+      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
+        {loadError}
+      </div>
+    );
+  }
 
   if (!settings) return <Spinner />;
 
@@ -143,7 +153,7 @@ export default function Settings() {
               <input disabled={!editable} value={getVal("store.email") || ""} onChange={(e) => set("store.email", e.target.value)} className={inputCls} />
             </Field>
             <Field label="Instagram handle">
-              <input disabled={!editable} value={getVal("store.instagram") || ""} onChange={(e) => set("store.instagram", e.target.value)} placeholder="@cakestyles" className={inputCls} />
+              <input disabled={!editable} value={getVal("store.instagram") || ""} onChange={(e) => set("store.instagram", e.target.value)} placeholder="@demo" className={inputCls} />
             </Field>
             <Field label="Address line" span={2}>
               <input disabled={!editable} value={getVal("store.address.line1") || ""} onChange={(e) => set("store.address.line1", e.target.value)} className={inputCls} />
@@ -189,6 +199,14 @@ export default function Settings() {
                   <option value="exclusive">Added on top</option>
                   <option value="inclusive">Included in prices</option>
                 </select>
+              </Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="GSTIN" hint="Printed on GSTR-1 exports">
+                <input disabled={!editable} value={getVal("tax.gstin") || ""} onChange={(e) => set("tax.gstin", e.target.value.toUpperCase())} placeholder="e.g. 19AAAAA0000A1Z5" className={inputCls} />
+              </Field>
+              <Field label="State code">
+                <input disabled={!editable} value={getVal("tax.stateCode") || ""} onChange={(e) => set("tax.stateCode", e.target.value)} placeholder="e.g. 19" className={inputCls} />
               </Field>
             </div>
             <p className="text-[11px] text-cocoa-400">Leave disabled if not registered — nothing is hardcoded either way.</p>

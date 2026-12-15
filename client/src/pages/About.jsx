@@ -4,15 +4,15 @@ import { Heart, Egg, Sparkles, Users } from "lucide-react";
 
 export default function About() {
   useEffect(() => {
-    document.title = "About — Cakestyles";
+    document.title = "About — Demo";
   }, []);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
-        <h1 className="font-display text-4xl font-semibold text-wine-800 text-center">About Cakestyles</h1>
+        <h1 className="font-display text-4xl font-semibold text-wine-800 text-center">About Demo</h1>
         <p className="text-cocoa-500 leading-relaxed mt-6 text-center">
-          Cakestyles began with a home oven, a family recipe book, and one belief: a cake should taste
+          Demo began with a home oven, a family recipe book, and one belief: a cake should taste
           as good as it looks. Today we're a small studio bakery crafting 100% vegetarian, eggless
           cakes, brownies, cheesecakes and desserts — made fresh for every single order.
         </p>
@@ -50,7 +50,7 @@ export default function About() {
           <img
             key={n}
             src={`/images/gallery/gallery${n}.jpg`}
-            alt="Cakestyles bakes"
+            alt="Demo bakes"
             loading="lazy"
             className="aspect-square object-cover rounded-xl"
           />
@@ -59,7 +59,7 @@ export default function About() {
 
       <div className="mt-10 text-center">
         <div className="inline-flex items-center gap-2 text-wine-600 text-sm font-medium">
-          <Sparkles className="w-4 h-4" /> Follow our daily bakes on Instagram @cakestyles
+          <Sparkles className="w-4 h-4" /> Follow our daily bakes on Instagram @demo
         </div>
       </div>
     </div>

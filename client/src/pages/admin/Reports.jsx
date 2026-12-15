@@ -61,7 +61,7 @@ export default function Reports() {
   const download = async (key) => {
     setBusy(key);
     try {
-      await downloadFile(`/reports/${key}.csv?${query()}`, `cakestyles-${key}.csv`);
+      await downloadFile(`/reports/${key}.csv?${query()}`, `demo-${key}.csv`);
     } catch (err) {
       toast.error(errMsg(err));
     } finally {
@@ -78,7 +78,7 @@ export default function Reports() {
     try {
       await downloadFile(
         `/reports/customer-statement.csv?${params.toString()}`,
-        `cakestyles-statement-${slugify(customer?.name)}.csv`
+        `demo-statement-${slugify(customer?.name)}.csv`
       );
     } catch (err) {
       toast.error(errMsg(err));

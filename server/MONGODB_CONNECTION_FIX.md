@@ -40,7 +40,7 @@ Since local connection is blocked but Vercel works:
 **Test the full flow on production instead**:
 ```bash
 # Base URL
-PROD_URL=https://cakestyles.vercel.app
+PROD_URL=https://demo.vercel.app
 
 # 1. Test health
 curl $PROD_URL/api/health
@@ -48,10 +48,10 @@ curl $PROD_URL/api/health
 # 2. Login and get token
 curl -X POST $PROD_URL/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"owner@cakestyles.test","password":"Cakestyles@123"}'
+  -d '{"email":"owner@demo.test","password":"Demo@123"}'
 
 # 3. Use the admin panel
-# Visit: https://cakestyles.vercel.app/admin/login
+# Visit: https://demo.vercel.app/admin/login
 ```
 
 Then follow the E2E test plan using production URLs instead of localhost.
@@ -87,15 +87,15 @@ ping cluster0.smaitrp.mongodb.net
 cd server
 npm start
 
-# Should see: 🧁 Cakestyles server running on port 5000
+# Should see: 🧁 Demo server running on port 5000
 ```
 
 ## Alternative: Test on Production Only
 
 Since your production deployment works fine, you can:
 1. **Use production for all E2E tests**
-2. **Admin URL**: https://cakestyles.vercel.app/admin/login
-3. **Public URL**: https://cakestyles.vercel.app
+2. **Admin URL**: https://demo.vercel.app/admin/login
+3. **Public URL**: https://demo.vercel.app
 
 All the tests in [E2E_TEST_PLAN.md](E2E_TEST_PLAN.md) can be run on production instead of localhost.
 

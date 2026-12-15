@@ -17,15 +17,13 @@ const images = [
 export default function CircularImageGallery() {
   const [opened, setOpened] = useState(0);
   const [inPlace, setInPlace] = useState(0);
-  const [disabled, setDisabled] = useState(false);
+  const disabled = opened !== inPlace;
   const autoplayTimer = useRef(null);
 
   const onClick = (index) => { if (!disabled) setOpened(index); };
   const next = useCallback(() => setOpened((current) => (current + 1) % images.length), []);
   const prev = useCallback(() => setOpened((current) => (current - 1 + images.length) % images.length), []);
 
-  useEffect(() => setDisabled(true), [opened]);
-  useEffect(() => setDisabled(false), [inPlace]);
   useEffect(() => {
     autoplayTimer.current = window.setInterval(next, 4500);
     return () => window.clearInterval(autoplayTimer.current);

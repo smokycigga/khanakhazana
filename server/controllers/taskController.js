@@ -3,11 +3,13 @@ import { z } from "zod";
 import Task from "../models/Task.js";
 import { protect, requirePerm } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
+import { addDaysIst, istDateString, startOfIstDay } from "../utils/dates.js";
 
 const TASK_TYPES = ["follow_up", "call", "meeting", "order", "customer", "general"];
 const TASK_PRIORITIES = ["low", "medium", "high", "urgent"];
 const TASK_STATUSES = ["pending", "in_progress", "completed", "cancelled"];
 const MUTABLE_TASK_STATUSES = ["pending", "in_progress", "cancelled"];
+const isObjectId = (value) => typeof value === "string" && /^[a-f\d]{24}$/i.test(value);
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "must be a valid id");
 const optionalRef = objectId.nullable().optional();
 
@@ -27,10 +29,9 @@ const createSchema = z.object({
 const updateSchema = createSchema.partial();
 
 export const taskQueueWindow = (queue, now = new Date()) => {
-  const start = new Date(now);
-  start.setUTCHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setUTCDate(end.getUTCDate() + 1);
+  const today = istDateString(now);
+  const start = startOfIstDay(today);
+  const end = startOfIstDay(addDaysIst(today, 1));
 
   if (queue === "overdue") return { $lt: start };
   if (queue === "today") return { $gte: start, $lt: end };
@@ -68,6 +69,17 @@ export const list = [protect, requirePerm("customers:read"), async (req, res) =>
   if (query.status && !TASK_STATUSES.includes(query.status)) {
     return res.status(400).json({ message: "Unknown task status" });
   }
+  if (query.priority && !TASK_PRIORITIES.includes(query.priority)) {
+    return res.status(400).json({ message: "Unknown task priority" });
+  }
+  if (query.type && !TASK_TYPES.includes(query.type)) {
+    return res.status(400).json({ message: "Unknown task type" });
+  }
+  for (const field of ["assignedTo", "customer", "enquiry", "order"]) {
+    if (query[field] && !isObjectId(query[field])) {
+      return res.status(400).json({ message: `Invalid ${field} id` });
+    }
+  }
   const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 200, 1), 500);
   const tasks = await populateTask(Task.find(buildTaskFilter(query)))
     .sort({ dueAt: 1, priority: -1, createdAt: -1 })
@@ -86,6 +98,7 @@ export const create = [protect, requirePerm("customers:write"), validate(createS
 }];
 
 export const update = [protect, requirePerm("customers:write"), validate(updateSchema), async (req, res) => {
+  if (!isObjectId(req.params.id)) return res.status(400).json({ message: "Invalid task id" });
   const task = await Task.findById(req.params.id);
   if (!task) return res.status(404).json({ message: "Task not found" });
   if (task.status === "completed") {
@@ -101,6 +114,7 @@ export const update = [protect, requirePerm("customers:write"), validate(updateS
 }];
 
 export const complete = [protect, requirePerm("customers:write"), async (req, res) => {
+  if (!isObjectId(req.params.id)) return res.status(400).json({ message: "Invalid task id" });
   const task = await Task.findById(req.params.id);
   if (!task) return res.status(404).json({ message: "Task not found" });
   if (task.status === "cancelled") {

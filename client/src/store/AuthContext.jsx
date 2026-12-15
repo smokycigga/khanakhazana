@@ -15,6 +15,7 @@ export const AuthProvider = ({ children }) => {
   });
 
   const login = async (email, password) => {
+    localStorage.removeItem("cs_outlet");
     const res = await api.post("/auth/login", { email, password });
     localStorage.setItem("cs_token", res.data.token);
     localStorage.setItem("cs_user", JSON.stringify(res.data.user));
@@ -25,6 +26,7 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     localStorage.removeItem("cs_token");
     localStorage.removeItem("cs_user");
+    localStorage.removeItem("cs_outlet");
     setUser(null);
   };
 

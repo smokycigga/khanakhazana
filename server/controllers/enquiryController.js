@@ -1,9 +1,9 @@
+import mongoose from "mongoose";
 import { z } from "zod";
 
 import Enquiry from "../models/Enquiry.js";
 import { escapeSearchRegex } from "../utils/search.js";
 import Order from "../models/Order.js";
-import Customer from "../models/Customer.js";
 import Setting from "../models/Setting.js";
 import { ENQUIRY_STATUSES, ORDER_SOURCES, PAYMENT_METHODS } from "../config/constants.js";
 import { protect, requirePerm } from "../middleware/auth.js";
@@ -11,8 +11,9 @@ import { validate } from "../middleware/validate.js";
 import { writeAudit } from "../utils/audit.js";
 import { normalizePhone } from "../utils/misc.js";
 import { nextOrderNumber } from "../utils/numbers.js";
-import { computeTotals, lineTotal, paymentStatusFor } from "../utils/pricing.js";
+import { computeTotals, lineTotal, paymentStatusFor, round2 } from "../utils/pricing.js";
 import { notifyEnquiryReceived } from "../utils/notify.js";
+import { findOrCreateCustomer } from "./orderController.js";
 
 const publicCreateSchema = z.object({
   name: z.string().min(1),
@@ -45,6 +46,10 @@ const convertSchema = z.object({
       line1: z.string().min(1), line2: z.string().optional(),
       city: z.string().min(1), pincode: z.string().min(1), notes: z.string().optional(),
     }).optional(),
+  }).superRefine((fulfilment, ctx) => {
+    if (fulfilment.type === "delivery" && !fulfilment.address) {
+      ctx.addIssue({ code: "custom", path: ["address"], message: "Delivery address is required" });
+    }
   }),
   deposit: z.object({ amount: z.number().min(0), method: z.enum(PAYMENT_METHODS), ref: z.string().optional() }).optional(),
   balanceDueDate: z.string().optional(),
@@ -53,11 +58,16 @@ const convertSchema = z.object({
 export const createPublic = [validate(publicCreateSchema), async (req, res) => {
   const body = req.body;
   const phone = normalizePhone(body.phone);
-
-  let customer = await Customer.findOne({ phone });
-  if (!customer) {
-    customer = await Customer.create({ name: body.name, phone, email: body.email || "", leadSource: "website" });
+  if (phone.length < 8) {
+    return res.status(400).json({ message: "Please provide a valid phone number" });
   }
+
+  const customer = await findOrCreateCustomer({
+    name: body.name,
+    phone,
+    email: body.email || "",
+    leadSource: "website",
+  });
 
   const enquiry = await Enquiry.create({
     customer: customer._id,
@@ -79,11 +89,16 @@ export const createPublic = [validate(publicCreateSchema), async (req, res) => {
 export const createAdmin = [protect, requirePerm("enquiries:write"), validate(adminCreateSchema), async (req, res) => {
   const body = req.body;
   const phone = normalizePhone(body.phone);
-
-  let customer = await Customer.findOne({ phone });
-  if (!customer) {
-    customer = await Customer.create({ name: body.name, phone, email: body.email || "", leadSource: body.source || "other" });
+  if (phone.length < 8) {
+    return res.status(400).json({ message: "Please provide a valid phone number" });
   }
+
+  const customer = await findOrCreateCustomer({
+    name: body.name,
+    phone,
+    email: body.email || "",
+    leadSource: body.source || "other",
+  });
 
   const enquiry = await Enquiry.create({
     customer: customer._id,
@@ -151,6 +166,9 @@ export const addNote = [protect, requirePerm("enquiries:write"), validate(noteSc
 export const convertToOrder = [protect, requirePerm("orders:write"), validate(convertSchema), async (req, res) => {
   const enquiry = await Enquiry.findById(req.params.id);
   if (!enquiry) return res.status(404).json({ message: "Enquiry not found" });
+  if (enquiry.status === "lost") {
+    return res.status(400).json({ message: "Cannot convert a lost enquiry" });
+  }
   if (enquiry.convertedOrder) {
     // Name the order, not its id — staff cannot look up a raw ObjectId.
     const existing = await Order.findById(enquiry.convertedOrder).select("orderNumber");
@@ -162,7 +180,8 @@ export const convertToOrder = [protect, requirePerm("orders:write"), validate(co
     });
   }
 
-  const { amount, fulfilment, deposit, balanceDueDate } = req.body;
+  const { fulfilment, deposit, balanceDueDate } = req.body;
+  const amount = round2(req.body.amount);
 
   const item = {
     name: `Custom cake — ${enquiry.customerSnapshot.name} (${enquiry.eventDate})`,
@@ -188,47 +207,78 @@ export const convertToOrder = [protect, requirePerm("orders:write"), validate(co
 
   const payments = [];
   let amountPaid = 0;
-  if (deposit && deposit.amount > 0) {
-    if (deposit.amount > totals.grandTotal + 0.001) {
+  const depositAmount = round2(deposit?.amount || 0);
+  if (deposit && depositAmount > 0) {
+    if (depositAmount > totals.grandTotal + 0.001) {
       return res.status(400).json({ message: "Deposit exceeds quoted amount" });
     }
     payments.push({
-      amount: deposit.amount,
+      amount: depositAmount,
       method: deposit.method,
       ref: deposit.ref || "",
       note: "Deposit on enquiry confirmation",
       recordedBy: { userId: req.user._id, name: req.user.name },
     });
-    amountPaid = deposit.amount;
+    amountPaid = depositAmount;
   }
 
-  const order = await Order.create({
-    orderNumber: await nextOrderNumber(),
-    customer: enquiry.customer,
-    customerSnapshot: enquiry.customerSnapshot,
-    source: enquiry.source === "website" ? "other" : enquiry.source,
-    fulfilment,
-    items: [item],
-    ...totals,
-    amountPaid,
-    specialInstructions: balanceDueDate ? `Balance due by ${balanceDueDate}` : "",
-    payment: {
-      status: paymentStatusFor(totals.grandTotal, amountPaid),
-      method: payments[0]?.method || null,
-      payments,
-    },
-    status: "confirmed",
-    statusHistory: [{ status: "confirmed", by: { userId: req.user._id, name: req.user.name }, note: "Converted from enquiry" }],
-    enquiry: enquiry._id,
-    createdBy: { userId: req.user._id, name: req.user.name },
-  });
+  // Claim the enquiry atomically before creating the order so two concurrent
+  // conversion clicks cannot produce two orders for the same enquiry.
+  const orderId = new mongoose.Types.ObjectId();
+  const claimed = await Enquiry.findOneAndUpdate(
+    { _id: enquiry._id, convertedOrder: null, status: { $ne: "lost" } },
+    { $set: { convertedOrder: orderId, status: "confirmed", quotedAmount: amount } },
+    { new: true }
+  );
+  if (!claimed) {
+    const latest = await Enquiry.findById(req.params.id);
+    if (!latest) return res.status(404).json({ message: "Enquiry not found" });
+    if (latest.status === "lost") {
+      return res.status(400).json({ message: "Cannot convert a lost enquiry" });
+    }
+    const existing = latest.convertedOrder
+      ? await Order.findById(latest.convertedOrder).select("orderNumber")
+      : null;
+    return res.status(400).json({
+      message: existing
+        ? `Already converted to order ${existing.orderNumber}`
+        : "This enquiry has already been converted",
+      orderId: latest.convertedOrder ? String(latest.convertedOrder) : undefined,
+    });
+  }
 
-  enquiry.convertedOrder = order._id;
-  enquiry.status = "confirmed";
-  enquiry.quotedAmount = amount;
-  await enquiry.save();
+  let order;
+  try {
+    order = await Order.create({
+      _id: orderId,
+      orderNumber: await nextOrderNumber(),
+      customer: claimed.customer,
+      customerSnapshot: claimed.customerSnapshot,
+      source: claimed.source === "website" ? "other" : claimed.source,
+      fulfilment,
+      items: [item],
+      ...totals,
+      amountPaid,
+      specialInstructions: balanceDueDate ? `Balance due by ${balanceDueDate}` : "",
+      payment: {
+        status: paymentStatusFor(totals.grandTotal, amountPaid),
+        method: payments[0]?.method || null,
+        payments,
+      },
+      status: "confirmed",
+      statusHistory: [{ status: "confirmed", by: { userId: req.user._id, name: req.user.name }, note: "Converted from enquiry" }],
+      enquiry: claimed._id,
+      createdBy: { userId: req.user._id, name: req.user.name },
+    });
+  } catch (err) {
+    await Enquiry.updateOne(
+      { _id: claimed._id, convertedOrder: orderId },
+      { $set: { convertedOrder: null, status: enquiry.status, quotedAmount: enquiry.quotedAmount } }
+    );
+    throw err;
+  }
 
-  await writeAudit({ req, action: "enquiry.convert", entity: "Enquiry", entityId: enquiry._id, meta: `-> ${order.orderNumber}` });
+  await writeAudit({ req, action: "enquiry.convert", entity: "Enquiry", entityId: claimed._id, meta: `-> ${order.orderNumber}` });
   res.status(201).json({ order });
 }];
 

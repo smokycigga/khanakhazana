@@ -18,7 +18,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 import api from "../lib/api";
-import CakeStylesLogo from "../components/public/CakeStylesLogo";
+import DemoLogo from "../components/public/DemoLogo";
 // Both of these sit far below the fold, and between them they pull in
 // framer-motion and gsap's MotionPathPlugin. Importing them statically put
 // those libraries in the entry chunk, which every route pays for — including
@@ -53,7 +53,7 @@ const REVIEWS = [
   },
   {
     id: 2,
-    quote: "Cakestyles never fails to make our celebrations extra special! The custom birthday cake was a huge hit.",
+    quote: "Demo never fails to make our celebrations extra special! The custom birthday cake was a huge hit.",
     author: "Rohit P.",
     city: "Bangalore",
     avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
@@ -130,7 +130,7 @@ export default function Home() {
   // Featured products before any sales exist. Nothing is hardcoded, so a new
   // product can appear here without a code change.
   useEffect(() => {
-    document.title = "Cakestyles — Luxury Parisian Patisserie";
+    document.title = "Demo — Luxury Parisian Patisserie";
     let active = true;
 
     api
@@ -200,9 +200,9 @@ export default function Home() {
     e.preventDefault();
     e.stopPropagation();
 
-    // A product with sizes has no single price to add. Send the customer to
-    // the detail page to pick one instead of guessing and getting it wrong.
-    if (item.variants?.length > 0) {
+    // Browse-only, unavailable, or multi-variant items must go to the detail
+    // page instead of quick-adding at basePrice.
+    if (item.orderability === "browse_only" || item.availability !== "active" || item.variants?.length > 0) {
       navigate(item.slug ? `/menu/product/${item.slug}` : "/menu");
       return;
     }
@@ -213,6 +213,7 @@ export default function Home() {
       name: item.name,
       image: item.image,
       unitPrice: item.price,
+      prepTimeHours: item.prepTimeHours || 0,
       quantity: 1,
     });
   };
@@ -261,7 +262,7 @@ export default function Home() {
           {/* Layer 4: Exact Vector Logo in Portal */}
           <div className="portal-logo relative z-20 flex items-center justify-center w-full max-w-xl sm:max-w-2xl select-none pointer-events-none px-6 will-change-transform">
             <div className="w-full flex items-center justify-center">
-              <CakeStylesLogo 
+              <DemoLogo 
                 className="w-full h-auto max-h-[18vh] drop-shadow-md text-[#9D182B]"
               />
             </div>
@@ -418,13 +419,15 @@ export default function Home() {
                     )}
 
                     {/* Circular Wine Add Button */}
-                    <button
-                      onClick={(e) => handleQuickAdd(e, item)}
-                      className="absolute bottom-3 right-3 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#461220] hover:bg-[#340d18] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(70,18,32,0.3)] active:scale-90 transition-transform"
-                      aria-label={`Add ${item.name} to cart`}
-                    >
-                      <Plus className="w-5 h-5 stroke-[2.5]" />
-                    </button>
+                    {item.orderability !== "browse_only" && item.availability === "active" && (
+                      <button
+                        onClick={(e) => handleQuickAdd(e, item)}
+                        className="absolute bottom-3 right-3 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#461220] hover:bg-[#340d18] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(70,18,32,0.3)] active:scale-90 transition-transform"
+                        aria-label={`Add ${item.name} to cart`}
+                      >
+                        <Plus className="w-5 h-5 stroke-[2.5]" />
+                      </button>
+                    )}
                   </div>
 
                   {/* Card Details */}
@@ -438,10 +441,10 @@ export default function Home() {
                     
                     <div className="mt-4 pt-3 border-t border-[#461220]/10 flex items-center justify-between">
                       <span className="font-display text-lg sm:text-xl font-bold text-[#461220]">
-                        ₹{item.price}
+                        {item.orderability === "browse_only" ? "On request" : `₹${item.price}`}
                       </span>
                       <span className="text-xs font-bold uppercase tracking-wider text-[#c88242] group-hover:underline flex items-center gap-1">
-                        Order Now →
+                        {item.orderability === "browse_only" ? "View Details →" : "Order Now →"}
                       </span>
                     </div>
                   </div>
@@ -831,7 +834,7 @@ export default function Home() {
           {/* Column 1: Brand Wordmark & Socials */}
           <div className="lg:col-span-4 space-y-4">
             <Link to="/" className="inline-block">
-              <CakeStylesLogo className="h-7 sm:h-8 w-auto text-[#9D182B]" />
+              <DemoLogo className="h-7 sm:h-8 w-auto text-[#9D182B]" />
             </Link>
             <p className="text-xs sm:text-sm text-[#70293b] max-w-xs leading-relaxed">
               Baked with love. Crafted with passion. Delivered to make moments sweeter.
@@ -912,7 +915,7 @@ export default function Home() {
               </p>
               <p className="flex items-center gap-2">
                 <Mail className="w-3.5 h-3.5 text-[#c88242] shrink-0" />
-                <a href="mailto:hello@cakestyles.com" className="hover:text-[#461220] transition-colors">hello@cakestyles.com</a>
+                <a href="mailto:hello@demo.com" className="hover:text-[#461220] transition-colors">hello@demo.com</a>
               </p>
               <p className="flex items-start gap-2">
                 <MapPin className="w-3.5 h-3.5 text-[#c88242] shrink-0 mt-0.5" />
@@ -932,7 +935,7 @@ export default function Home() {
 
         {/* Bottom Sub-Footer */}
         <div className="max-w-7xl mx-auto pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#70293b]/70">
-          <p>© 2026 Cakestyles. All rights reserved.</p>
+          <p>© 2026 Demo. All rights reserved.</p>
           <div className="flex items-center gap-6">
             <Link to="/about" className="hover:underline">Privacy Policy</Link>
             <span>|</span>

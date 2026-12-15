@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cakestyles vs Petpooja — Feature Gap Analysis &amp; Build Plan</title>
+<style>
+  :root{
+    --ink:#16181d;
+    --ink-2:#3d434f;
+    --ink-3:#6b7280;
+    --line:#e3e6ec;
+    --line-2:#f0f2f6;
+    --bg:#ffffff;
+    --bg-2:#fafbfd;
+    --accent:#8a2f4a;
+    --accent-2:#b8455f;
+    --accent-soft:#fdf3f5;
+    --ok:#1f7a4d;
+    --ok-soft:#eef8f2;
+    --warn:#9a6410;
+    --warn-soft:#fdf6e9;
+    --danger:#a3262f;
+    --danger-soft:#fdeeee;
+    --info:#1f5c99;
+    --info-soft:#eef4fb;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:var(--bg-2);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-size:15px;
+    line-height:1.62;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{max-width:1080px;margin:0 auto;padding:0 28px 100px}
+
+  /* ---------- masthead ---------- */
+  header.mast{
+    background:var(--bg);
+    border-bottom:1px solid var(--line);
+    margin:0 -28px 44px;
+    padding:52px 28px 40px;
+  }
+  .kicker{
+    font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--accent);font-weight:700;margin:0 0 14px;
+  }
+  h1{
+    font-size:38px;line-height:1.14;letter-spacing:-.022em;
+    margin:0 0 14px;font-weight:750;
+  }
+  h1 em{font-style:normal;color:var(--accent)}
+  .standfirst{
+    font-size:17px;line-height:1.6;color:var(--ink-2);
+    max-width:62ch;margin:0 0 26px;
+  }
+  .meta-row{
+    display:flex;flex-wrap:wrap;gap:8px 22px;
+    font-size:12.5px;color:var(--ink-3);
+    padding-top:20px;border-top:1px solid var(--line-2);
+  }
+  .meta-row b{color:var(--ink-2);font-weight:600}
+
+  /* ---------- summary strip ---------- */
+  .stats{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:1px;background:var(--line);border:1px solid var(--line);
+    border-radius:12px;overflow:hidden;margin:0 0 46px;
+  }
+  .stat{background:var(--bg);padding:18px 20px}
+  .stat .n{font-size:27px;font-weight:750;letter-spacing:-.02em;line-height:1.1;display:block}
+  .stat .l{font-size:11.5px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.07em;margin-top:6px;display:block;font-weight:600}
+  .stat.p0 .n{color:var(--danger)}
+  .stat.p1 .n{color:var(--warn)}
+  .stat.we .n{color:var(--ok)}
+
+  /* ---------- typography ---------- */
+  h2{
+    font-size:13px;letter-spacing:.11em;text-transform:uppercase;
+    color:var(--ink-3);font-weight:700;
+    margin:56px 0 6px;padding-bottom:10px;border-bottom:1px solid var(--line);
+  }
+  h2 .num{color:var(--accent);margin-right:10px}
+  h3{font-size:19px;letter-spacing:-.012em;margin:34px 0 10px;font-weight:700}
+  h4{font-size:14.5px;margin:24px 0 8px;font-weight:700;color:var(--ink)}
+  p{margin:0 0 14px;color:var(--ink-2)}
+  p.lead{font-size:16px;color:var(--ink-2)}
+  a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(138,47,74,.3)}
+  ul,ol{margin:0 0 16px;padding-left:22px;color:var(--ink-2)}
+  li{margin:0 0 7px}
+  code{font-family:var(--mono);font-size:.87em;background:var(--line-2);padding:1.5px 5px;border-radius:4px;color:var(--ink)}
+  strong{color:var(--ink);font-weight:650}
+
+  /* ---------- callout ---------- */
+  .note{
+    background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:0 8px 8px 0;padding:16px 20px;margin:0 0 24px;
+  }
+  .note .t{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--accent);margin-bottom:6px}
+  .note p:last-child{margin-bottom:0}
+  .note.warn{border-left-color:var(--warn)}
+  .note.warn .t{color:var(--warn)}
+
+  /* ---------- tables ---------- */
+  .tw{overflow-x:auto;margin:0 0 26px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  thead th{
+    text-align:left;padding:11px 14px;background:var(--bg-2);
+    font-size:11px;text-transform:uppercase;letter-spacing:.07em;
+    color:var(--ink-3);font-weight:700;border-bottom:1px solid var(--line);
+    white-space:nowrap;
+  }
+  tbody td{padding:11px 14px;border-bottom:1px solid var(--line-2);vertical-align:top;color:var(--ink-2)}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:#fcfcfe}
+  td.f{color:var(--ink);font-weight:600;width:31%}
+  td.c{text-align:center;white-space:nowrap}
+  .yes{color:var(--ok);font-weight:700}
+  .no{color:var(--danger);font-weight:700}
+  .part{color:var(--warn);font-weight:700}
+
+  /* ---------- priority chips ---------- */
+  .chip{
+    display:inline-block;font-size:10.5px;font-weight:750;letter-spacing:.05em;
+    padding:2px 8px;border-radius:99px;text-transform:uppercase;white-space:nowrap;
+    border:1px solid transparent;
+  }
+  .chip.p0{background:var(--danger-soft);color:var(--danger);border-color:#f3d4d6}
+  .chip.p1{background:var(--warn-soft);color:var(--warn);border-color:#f0e0bf}
+  .chip.p2{background:var(--info-soft);color:var(--info);border-color:#d5e4f5}
+  .chip.p3{background:var(--line-2);color:var(--ink-3);border-color:var(--line)}
+  .chip.own{background:var(--ok-soft);color:var(--ok);border-color:#d3ebdd}
+  .chip.eff{background:#f3f0fa;color:#5b4a94;border-color:#e2dcf2}
+
+  /* ---------- domain blocks ---------- */
+  .domain{
+    background:var(--bg);border:1px solid var(--line);border-radius:12px;
+    padding:26px 28px;margin:0 0 22px;
+  }
+  .domain > h3{margin-top:0;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .domain .tag{
+    font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--ink-3);background:var(--line-2);padding:3px 9px;border-radius:99px;
+  }
+  .domain .verdict{
+    font-size:13px;color:var(--ink-3);margin:-2px 0 18px;
+    padding-left:14px;border-left:2px solid var(--line);
+  }
+  .gap{
+    display:grid;grid-template-columns:1fr auto;gap:4px 16px;
+    padding:13px 0;border-top:1px solid var(--line-2);
+  }
+  .gap:first-of-type{border-top:1px solid var(--line)}
+  .gap .name{font-weight:650;color:var(--ink);font-size:14.5px}
+  .gap .why{grid-column:1;font-size:13px;color:var(--ink-3);margin-top:2px}
+  .gap .why b{color:var(--ink-2);font-weight:600}
+  .gap .chips{grid-column:2;grid-row:1;display:flex;gap:6px;align-items:flex-start}
+
+  /* ---------- phases ---------- */
+  .phase{
+    background:var(--bg);border:1px solid var(--line);border-radius:12px;
+    padding:0;margin:0 0 18px;overflow:hidden;
+  }
+  .phase-h{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    padding:16px 24px;background:var(--bg-2);border-bottom:1px solid var(--line);
+  }
+  .phase-h .n{
+    width:26px;height:26px;border-radius:7px;background:var(--accent);color:#fff;
+    display:grid;place-items:center;font-size:13px;font-weight:750;flex:none;
+  }
+  .phase-h .ttl{font-weight:700;font-size:15.5px;color:var(--ink)}
+  .phase-h .span{margin-left:auto;font-size:12px;color:var(--ink-3);font-family:var(--mono)}
+  .phase-b{padding:18px 24px 22px}
+  .phase-b p{margin-bottom:12px;font-size:13.8px}
+  .kv{display:grid;grid-template-columns:88px 1fr;gap:6px 16px;font-size:13.2px;margin:0 0 4px}
+  .kv dt{color:var(--ink-3);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding-top:2px}
+  .kv dd{margin:0;color:var(--ink-2)}
+  .kv code{font-size:.86em}
+
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:0 0 24px}
+  @media(max-width:760px){
+    .split{grid-template-columns:1fr}
+    h1{font-size:29px}
+    .page{padding:0 18px 70px}
+    header.mast{margin:0 -18px 34px;padding:38px 18px 30px}
+    .gap{grid-template-columns:1fr}
+    .gap .chips{grid-column:1;grid-row:auto;margin-top:8px}
+    .kv{grid-template-columns:1fr}
+  }
+
+  footer{
+    margin-top:64px;padding-top:24px;border-top:1px solid var(--line);
+    font-size:12px;color:var(--ink-3);
+  }
+  .srcs{font-size:12.5px;color:var(--ink-3)}
+  .srcs li{margin-bottom:5px}
+
+  @media print{
+    body{background:#fff;font-size:11pt}
+    header.mast{margin:0 0 24pt;padding:0 0 16pt;border-bottom:1pt solid #ccc}
+    .page{padding:0;max-width:none}
+    .domain,.phase,.tw{break-inside:avoid}
+    h2{break-after:avoid}
+    .stats{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="mast">
+  <p class="kicker">Competitive analysis &middot; internal</p>
+  <h1>Cakestyles vs <em>Petpooja</em></h1>
+  <p class="standfirst">
+    A feature-by-feature comparison of our bakery platform against Petpooja's restaurant/bakery
+    POS ecosystem — what we already cover, the 55 capabilities we don't, and a sequenced plan
+    to close the ones that actually move revenue.
+  </p>
+  <div class="meta-row">
+    <span><b>Codebase</b> cakestyles @ <code>b19f670</code></span>
+    <span><b>Compared against</b> Petpooja POSS + Invoice + Attendo + Stepwise</span>
+    <span><b>Date</b> 11 December 2026</span>
+    <span><b>Scope</b> 9 domains, 55 gaps</span>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="stat p0"><span class="n">4</span><span class="l">P0 blockers</span></div>
+  <div class="stat p1"><span class="n">15</span><span class="l">P1 revenue/compliance</span></div>
+  <div class="stat"><span class="n">20</span><span class="l">P2 operational</span></div>
+  <div class="stat"><span class="n">16</span><span class="l">P3 scale / optional</span></div>
+  <div class="stat we"><span class="n">9</span><span class="l">Areas we already lead</span></div>
+</div>
+
+<!-- ============================================================ -->
+<h2><span class="num">01</span>Method &amp; a correction</h2>
+
+<div class="note warn">
+  <div class="t">On "duplicate the code"</div>
+  <p>
+    Petpooja is closed-source commercial software — there is no repository, package, or bundle to
+    copy, and I won't reproduce their proprietary code. What I <em>can</em> do, and what this
+    document does, is reverse-engineer their <strong>feature surface</strong> from their public
+    product documentation and map each capability onto our own architecture, so we can rebuild the
+    behaviour natively. That's the only legitimate version of "duplicate" here.
+  </p>
+</div>
+
+<p class="lead">
+  Two inputs were used. On our side, I read the actual implementation: 16 Mongoose models,
+  20 controllers, 21 route modules, 41 client screens, the role/permission matrix, and the
+  pricing/loyalty/report utilities. On theirs, I read Petpooja's product pages for POSS
+  (billing, inventory, reports, online ordering, CRM, app marketplace, integrations), the
+  bakery-specific POS page, the Invoice (GST/retail) product, and the Attendo payroll product.
+</p>
+
+<p>
+  Everything in the gap list is traceable to something Petpooja explicitly documents. Where I'm
+  inferring depth (e.g. how far their recipe engine goes), I say so. I have deliberately
+  excluded speculative features — no ONDC, no AI forecasting claims — because a build plan
+  based on guesswork is worse than no plan.
+</p>
+
+<h4>How priority was assigned</h4>
+<ul>
+  <li><span class="chip p0">P0</span> — we cannot run a real bakery counter without it. Blocks daily operations or loses money silently.</li>
+  <li><span class="chip p1">P1</span> — directly drives revenue or is legally required in India (GST).</li>
+  <li><span class="chip p2">P2</span> — meaningful operational leverage; matters once volume grows.</li>
+  <li><span class="chip p3">P3</span> — scale, hardware, or multi-outlet plays. Revisit at 3+ outlets.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2><span class="num">02</span>What we already have</h2>
+
+<p>
+  Credit where due — our coverage is genuinely strong on the <em>demand</em> side and the
+  <em>books</em> side. Petpooja's centre of gravity is the <em>supply</em> side: the physical
+  counter, the kitchen, and the stockroom. That asymmetry is the whole story of this document.
+</p>
+
+<div class="tw">
+<table>
+  <thead>
+    <tr><th>Domain</th><th>Our implementation</th><th class="c">Us</th><th class="c">Petpooja</th></tr>
+  </thead>
+  <tbody>
+    <tr><td class="f">Branded storefront</td><td>Custom React SPA: Home, Menu, ProductDetail, CustomCakes, About, Contact, Cart, Checkout, Track</td><td class="c"><span class="yes">Strong</span></td><td class="c"><span class="part">Template site</span></td></tr>
+    <tr><td class="f">Catalogue depth</td><td>Variants, add-ons, B2B price tier, cost price, tax rate, SEO fields, publish scheduling, archive, duplicate, bulk ops, CSV import/export</td><td class="c"><span class="yes">Strong</span></td><td class="c"><span class="part">Adequate</span></td></tr>
+    <tr><td class="f">Online checkout</td><td>Razorpay, pickup/delivery, slot picker, delivery fee + free-over, pincode gating, delivery map picker</td><td class="c"><span class="yes">Strong</span></td><td class="c"><span class="yes">Strong</span></td></tr>
+    <tr><td class="f">Custom cake enquiries</td><td>Dedicated Enquiry model: event date, guest count, flavours, design notes, reference images, budget, quote, convert-to-order</td><td class="c"><span class="yes">Strong</span></td><td class="c"><span class="part">Basic</span></td></tr>
+    <tr><td class="f">CRM</td><td>Customers, tags, lead source, important dates, notes, activity timeline, segments, CRM overview</td><td class="c"><span class="yes">Strong</span></td><td class="c"><span class="yes">Strong</span></td></tr>
+    <tr><td class="f">Loyalty points</td><td>Earn/redeem/adjust ledger, tiers, configurable rates and thresholds</td><td class="c"><span class="yes">Good</span></td><td class="c"><span class="yes">Strong</span></td></tr>
+    <tr><td class="f">Invoicing</td><td>Invoice from order or manual, line editor, payments, status machine, PDF render, invoice numbering</td><td class="c"><span class="yes">Good</span></td><td class="c"><span class="yes">Strong</span></td></tr>
+    <tr><td class="f">Expenses</td><td>11 categories, recurring flag, vendor, payment method, attachments</td><td class="c"><span class="yes">Good</span></td><td class="c"><span class="part">Via Invoice</span></td></tr>
+    <tr><td class="f">Reporting</td><td>7 CSV reports: sales, products, outstanding, profitability, expenses, customers, customer statement</td><td class="c"><span class="part">Thin</span></td><td class="c"><span class="yes">80+ reports</span></td></tr>
+    <tr><td class="f">Roles &amp; audit</td><td>4 roles (owner/manager/staff/accounts), server-enforced permission matrix, field-level audit log</td><td class="c"><span class="yes">Good</span></td><td class="c"><span class="yes">Good</span></td></tr>
+    <tr><td class="f">Tasks</td><td>Assignable tasks, queues, due dates, complete workflow, linked to customer/enquiry/order</td><td class="c"><span class="yes">Good</span></td><td class="c"><span class="yes">Stepwise</span></td></tr>
+    <tr><td class="f">Inventory</td><td>Manual <code>availability</code> toggle only (active / paused / sold_out). No quantities.</td><td class="c"><span class="no">None</span></td><td class="c"><span class="yes">Deep</span></td></tr>
+    <tr><td class="f">Counter POS</td><td>Manual order entry form. No terminal, no KOT, no tables.</td><td class="c"><span class="no">None</span></td><td class="c"><span class="yes">Deep</span></td></tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ============================================================ -->
+<h2><span class="num">03</span>The gap list</h2>
+
+<p>
+  55 capabilities Petpooja ships that we do not. Grouped by domain, with the operational
+  consequence of each gap — because "they have X" is not a reason to build X, but "we lose ₹Y
+  because we lack X" is.
+</p>
+
+<!-- ---------- A. Counter POS ---------- -->
+<div class="domain">
+  <h3>Counter POS &amp; billing <span class="tag">9 gaps</span></h3>
+  <p class="verdict">Our biggest structural hole. We have a <em>web order form</em>; they have a <em>till</em>.</p>
+
+  <div class="gap">
+    <div class="name">Touch / keyboard POS billing terminal</div>
+    <div class="chips"><span class="chip p0">P0</span></div>
+    <div class="why">Single-screen flow: tap items, adjust qty, apply discount, take payment, print. Petpooja markets this as a "3-click" bill. Our <code>ManualOrder.jsx</code> is a multi-field form — fine for an admin, unusable at a counter with a queue.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Split bill &amp; merge tables</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Split one bill across payers; merge multiple table tabs into one settlement. Standard for group orders and party cake bookings.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Multi-counter terminals synced to a master station</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Multiple billing counters (counter + cake desk) sharing one master. Matters at two tills; irrelevant at one.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Coupon &amp; discount engine</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">We have a <code>discount</code> number field — an ad-hoc amount typed by staff, with no code, no rules, no expiry, no usage cap, no channel targeting. Petpooja supports coupons at billing. This is also the prerequisite for every promotion we'd ever run.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Per-service-type tax configuration</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Different tax treatment per area/service type. We have one global tax rate in Settings, plus a per-product override.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Day-end close (Z-report) &amp; cash drawer reconciliation</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Count the drawer, match expected cash, lock the day, produce a closing summary. Without it, cash variance is invisible — and cash variance is where staff leakage hides.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Offline mode with cloud sync</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Petpooja explicitly advertises working offline. Our SPA is useless without the API — an internet blip stops billing entirely. Material for a physical shop.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Token / queue numbers for pickup</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Takeaway token printed and displayed so customers and delivery riders self-serve status. We have a public <code>/track</code> page but no counter-side token.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">E-bill receipt (SMS / WhatsApp)</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Send the bill digitally instead of printing. Cheap win, and it captures the phone number for CRM automatically.</div>
+  </div>
+</div>
+
+<!-- ---------- B. Kitchen ---------- -->
+<div class="domain">
+  <h3>Kitchen &amp; service operations <span class="tag">8 gaps</span></h3>
+  <p class="verdict">We track order <em>status</em> in the database. They track it on a screen in the kitchen.</p>
+
+  <div class="gap">
+    <div class="name">KOT generation + station-wise printer routing</div>
+    <div class="chips"><span class="chip p0">P0</span></div>
+    <div class="why">A kitchen order ticket per station (baking / decorating / packing), routed to that station's printer. Right now our bakers would read orders off an admin screen or a WhatsApp forward — the single most likely source of wrong-cake errors.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Kitchen Display System (KDS)</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Screen-based ticket board with bump/recall and multi-order tracking. Cheaper than printers and gives real prep timestamps.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Table &amp; area management (dine-in)</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Our <code>fulfilment.type</code> is only <code>pickup</code> | <code>delivery</code>. There is no dine-in concept at all — no tables, no areas, no cover counts. Only relevant if we run a café seating area.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Captain / waiter ordering app</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Android app for table-side ordering and pay-at-table. Requires dine-in first.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Table reservation manager</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Bookings from Zomato Dining, EazyDiner, own link, phone, walk-in. Petpooja ships this as a dedicated add-on.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Self-service kiosk</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Touchscreen + voice ordering terminal. Hardware play; skip.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">QR scan-and-order at table</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Table QR opens the menu and places an order straight to the POS. We have a <code>qrcode</code> dependency and a ShareMenu, but no table-order flow.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Digital menu boards / wireless calling devices</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">TV menu boards synced to POS pricing; table call buttons. Pure hardware add-ons.</div>
+  </div>
+</div>
+
+<!-- ---------- C. Inventory ---------- -->
+<div class="domain">
+  <h3>Inventory &amp; procurement <span class="tag">9 gaps</span></h3>
+  <p class="verdict">The most valuable block on this list. We know what we <em>sold</em>; we have no idea what we <em>used</em>.</p>
+
+  <div class="gap">
+    <div class="name">Raw material master + live stock levels</div>
+    <div class="chips"><span class="chip p0">P0</span></div>
+    <div class="why">Ingredients (flour, butter, cream, eggs, chocolate) with units, cost, and on-hand quantity. We have <code>Product.costPrice</code> and nothing else — no quantity of anything, anywhere.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Recipe / BOM with automatic stock deduction</div>
+    <div class="chips"><span class="chip p0">P0</span></div>
+    <div class="why">Attach a recipe to each product/variant; confirming an order deducts ingredients automatically. This is what turns our <code>profitability.csv</code> from a guess into a number — today cost price is a manual field someone types.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Low-stock alerts</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Threshold per ingredient, alert when breached. Prevents the 6pm "we're out of cream" moment. We already have an alerting pipeline (<code>utils/notify.js</code>, <code>settings.alerts</code>) to reuse.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Expiry / batch tracking</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Dairy and cream have short shelf lives. Petpooja tracks expiry dates explicitly, including in the bakery page copy. Food-safety issue, not just a margin issue.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Wastage &amp; pilferage logging</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Record spoilage, dropped cakes, over-production. In a bakery, wastage is often the difference between profit and loss, and it's currently completely unmeasured.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Vendor / supplier management</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Supplier records, item-supplier mapping, price history, frequently-ordered items per supplier. We store a vendor as a free-text string on expenses.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Purchase order workflow</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Raise PO, send to supplier, receive goods (GRN), update stock. Petpooja ships a dedicated Purchase Manager add-on for this.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Central kitchen / stock transfer</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">One production kitchen supplying retail outlets, with request/supply/return flows and item conversion costs. Petpooja gives this away free on the bakery tier — but it presumes multiple outlets, which we don't have.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Barcode scanning</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Scan for stock counts and billing. Petpooja pushes this in their retail/Invoice product.</div>
+  </div>
+</div>
+
+<!-- ---------- D. Channels ---------- -->
+<div class="domain">
+  <h3>Online channels &amp; aggregators <span class="tag">4 gaps</span></h3>
+  <p class="verdict">We own our channel outright. They rent us four more.</p>
+
+  <div class="gap">
+    <div class="name">Aggregator order ingestion (Swiggy, Zomato, Dineout)</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Orders land in the same queue as website orders. Our <code>ORDER_SOURCES</code> enum already lists <code>instagram</code>, <code>whatsapp</code>, <code>phone</code>, <code>walk_in</code> — but every one of those is entered by hand. Nothing is automated.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Aggregator menu sync</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Edit price or availability once, push to every channel. Petpooja also gates online availability on live stock — which needs our inventory first.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Aggregator payout reconciliation</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Match each order against the platform payout sheet to catch commission overcharges, missing entries, and wrong deductions. Petpooja sells this as its own add-on, which tells you how often restaurants get short-changed.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Packaging charges &amp; channel-specific pricing</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Per-channel price and packaging fee. We have one price list plus a separate B2B tier.</div>
+  </div>
+</div>
+
+<!-- ---------- E. CRM ---------- -->
+<div class="domain">
+  <h3>CRM, loyalty &amp; marketing <span class="tag">8 gaps</span></h3>
+  <p class="verdict">Our CRM is a good filing cabinet. Theirs is a mailing machine.</p>
+
+  <div class="gap">
+    <div class="name">SMS campaigns (DLT / TRAI compliant)</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Our <code>CAMPAIGN_CHANNELS</code> is <code>["manual","export"]</code> — we generate a recipient list and a CSV, then a human sends it elsewhere. No sending, no DLT template registration, no sender ID, no delivery reports. In India, transactional/promotional SMS is legally gated behind DLT, so this is a real integration, not a mail-merge.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">WhatsApp campaigns &amp; automation</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">For an Indian bakery, WhatsApp is the highest-converting channel that exists — order confirmations, "cake is ready", birthday offers. We store a <code>settings.store.whatsapp</code> number and do nothing with it.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Prepaid wallet with top-up</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Petpooja's Loyalty Wallet lets customers top up by cash/card/UPI and spend down a balance. This is <em>float</em> — cash in hand before the cake is baked, plus a strong repeat-purchase lock-in. We only have points, which are a liability, not an asset.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Points expiry, OTP-verified redemption, blacklisting</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Petpooja lets the owner set point expiry, require OTP at redemption, and block a customer's wallet. Our loyalty ledger has no expiry concept at all — points accumulate forever and the liability never clears.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Customer feedback / NPS collection</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">QR on the box, SMS link, or an in-store app; custom questions; instant alert to the manager on negative feedback. For a celebration business, one bad review compounds. We have zero feedback capture.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Google review collection</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Route happy customers to Google; intercept unhappy ones privately first. Petpooja bundles this into the feedback add-on.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Referral programme &amp; gift cards</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Petpooja's wallet supports gifting and referrals. High fit for cakes-as-gifts, but it needs the wallet first.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Automated journey triggers</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Birthday/anniversary sends, post-order follow-up, win-back after N days. We already store <code>importantDates</code> on every customer and never act on them — that data is sitting idle.</div>
+  </div>
+</div>
+
+<!-- ---------- F. Finance ---------- -->
+<div class="domain">
+  <h3>Finance, tax &amp; compliance <span class="tag">6 gaps</span></h3>
+  <p class="verdict">We compute a total. They file a return.</p>
+
+  <div class="gap">
+    <div class="name">GSTIN &amp; HSN codes</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Tax identity on the seller and HSN classification per product. Our <code>Invoice.tax</code> is a flat <code>{rate, label, amount}</code> and <code>Product.taxRate</code> a single number — no GSTIN, no HSN anywhere in the schema.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">CGST / SGST / IGST split</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Intra-state vs inter-state tax components on the invoice. A compliant Indian tax invoice must show the split; ours shows one blended line.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">GSTR-1 / 2 / 3B report exports</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">Petpooja Invoice generates these. Without them, monthly filing is manual data re-entry from our CSVs.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">E-invoice (IRN) &amp; e-way bill</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Mandatory above turnover thresholds; requires GSP registration. Defer until we cross the limit.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Accounting sync (Tally / Zoho Books)</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Push sales, GST, and expenses into the books automatically. Petpooja documents Tally integration explicitly.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">P&amp;L statement</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">We export profitability, sales, and expenses as separate CSVs and leave the join to the accountant. Petpooja Invoice advertises P&amp;L as a first-class view.</div>
+  </div>
+</div>
+
+<!-- ---------- G. Reporting ---------- -->
+<div class="domain">
+  <h3>Reporting &amp; analytics <span class="tag">4 gaps</span></h3>
+  <p class="verdict">Seven CSVs vs eighty reports. We have the queries; we lack the surface.</p>
+
+  <div class="gap">
+    <div class="name">Day-end sales report</div>
+    <div class="chips"><span class="chip p1">P1</span></div>
+    <div class="why">The nightly reconciliation between what was sold and what was collected. Petpooja positions this as the core close-of-day ritual; we have no equivalent.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Item-wise consumption report</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Ingredient usage over a period. Impossible until recipes exist — a downstream dependency, not independent work.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Custom report builder + scheduled email reports</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Build your own view and have it emailed on a schedule. Petpooja sells "dynamic reports" as an add-on and advertises automated report alerts.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Staff action &amp; fraud reports</div>
+    <div class="chips"><span class="chip p2">P2</span></div>
+    <div class="why">Bill edits, discounts given, cancellations, cash drawer operations, by staff member. We log all of this into <code>AuditLog</code> — we just never report on it. Cheapest gap on this list to close.</div>
+  </div>
+</div>
+
+<!-- ---------- H. Multi-outlet ---------- -->
+<div class="domain">
+  <h3>Multi-outlet &amp; scale <span class="tag">3 gaps</span></h3>
+  <p class="verdict">We are hard-wired to one store. Theirs is a hierarchy.</p>
+
+  <div class="gap">
+    <div class="name">Outlet entity &amp; outlet-scoped data</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Every model would need an <code>outletId</code> and every query a scope. This is the single most invasive change on the list — a schema migration across all 16 models. Do not start it until outlet #2 is real.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Head-office consolidated dashboard</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">All outlets on one screen with city/zone grouping, plus centrally managed menu and raw-material masters.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Outlet-wise staff &amp; report rights</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Our permission matrix is global per role. Petpooja scopes rights per outlet, so a manager at outlet A can't read outlet B's numbers.</div>
+  </div>
+</div>
+
+<!-- ---------- I. Staff ---------- -->
+<div class="domain">
+  <h3>Staff, attendance &amp; payroll <span class="tag">4 gaps</span></h3>
+  <p class="verdict">We model <em>access</em>. They model <em>employment</em>.</p>
+
+  <div class="gap">
+    <div class="name">Attendance capture (biometric / face)</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Petpooja spun this out as Attendo — hardware plus cloud sync. Our <code>User</code> model has no attendance concept.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Shift &amp; roster management</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Day, night, split, rotating shifts assigned by role/department/location. Bakery shifts start at 4am — this matters more than it looks.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Leave management</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">Applications, approvals, balances, month-end deduction.</div>
+  </div>
+
+  <div class="gap">
+    <div class="name">Payroll with statutory deductions</div>
+    <div class="chips"><span class="chip p3">P3</span></div>
+    <div class="why">PF, ESIC, PT, LWF auto-applied; payslip generation; employee self-service app; loan/advance tracking. A whole product, not a feature — integrate, don't build.</div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2><span class="num">04</span>Build plan</h2>
+
+<p>
+  Sequenced by dependency, not by enthusiasm. Four things drive the order: inventory must precede
+  consumption reports; recipes must precede food-cost; coupons must precede wallet promotions;
+  GST must precede aggregator reconciliation. Each phase ships something usable on its own.
+</p>
+
+<div class="note">
+  <div class="t">Effort scale</div>
+  <p>
+    <strong>S</strong> ≈ 2–4 days &nbsp;·&nbsp; <strong>M</strong> ≈ 1.5–2 weeks &nbsp;·&nbsp;
+    <strong>L</strong> ≈ 3–4 weeks &nbsp;·&nbsp; <strong>XL</strong> ≈ 6+ weeks. Sizes assume one
+    full-stack developer already fluent in this codebase — no ramp-up included.
+  </p>
+</div>
+
+<!-- Phase 1 -->
+<div class="phase">
+  <div class="phase-h">
+    <div class="n">1</div>
+    <div class="ttl">Inventory core — raw materials, recipes, stock ledger</div>
+    <div class="span">L · 3–4 weeks</div>
+  </div>
+  <div class="phase-b">
+    <p>Everything else in inventory depends on this, and food-cost reporting depends on recipes. Build the ledger as append-only — never store a mutable "quantity" you can't audit.</p>
+    <dl class="kv">
+      <dt>New models</dt>
+      <dd><code>Ingredient</code> (name, unit, costPerUnit, currentStock, reorderLevel, supplier) · <code>StockLedger</code> (ingredient, delta, reason, refType, refId, at, by) · <code>Recipe</code> (product, variant, lines[{ingredient, qty}], yieldQty)</dd>
+      <dt>API</dt>
+      <dd><code>/api/inventory/ingredients</code> CRUD · <code>POST /api/inventory/stock/adjust</code> · <code>GET /api/inventory/low-stock</code> · <code>/api/inventory/recipes</code> CRUD · <code>GET /api/inventory/ledger?ingredient=</code></dd>
+      <dt>Hook</dt>
+      <dd>In <code>orderController</code>, on transition to <code>confirmed</code>, walk each line's recipe and write negative ledger entries in a transaction. Guard against double-deduction with an idempotency key on <code>(orderId, productId, variant)</code>.</dd>
+      <dt>UI</dt>
+      <dd><code>admin/Inventory</code> (stock table + inline adjust) · <code>admin/Ingredients</code> · recipe editor embedded in <code>ProductForm</code></dd>
+      <dt>Watch out</dt>
+      <dd>Fractional quantities already work in our pricing layer — reuse <code>utils/quantity.js</code> rather than inventing a second convention.</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- Phase 2 -->
+<div class="phase">
+  <div class="phase-h">
+    <div class="n">2</div>
+    <div class="ttl">Counter POS terminal + KOT printing</div>
+    <div class="span">L · 3–4 weeks</div>
+  </div>
+  <div class="phase-b">
+    <p>The two P0s that block running a physical counter. Build the POS screen and the KOT together — a terminal that can't send a ticket to the kitchen isn't a POS.</p>
+    <dl class="kv">
+      <dt>New models</dt>
+      <dd><code>Kot</code> (order, station, lines, status, printedAt, bumpedAt) · <code>Station</code> (name, printerTarget, productMap)</dd>
+      <dt>API</dt>
+      <dd><code>POST /api/orders/counter</code> (single-shot create+pay) · <code>GET /api/kots?station=</code> · <code>POST /api/kots/:id/bump</code> · <code>POST /api/orders/:id/split</code></dd>
+      <dt>UI</dt>
+      <dd><code>admin/Pos</code> — full-bleed, keyboard-first, no admin chrome. Category rail, product grid, cart pane, numeric keypad, one-tap cash/UPI/card. Reuse <code>ProductPicker</code> logic but not its layout.</dd>
+      <dt>Printing</dt>
+      <dd>80mm thermal via ESC/POS over WebUSB or a small local bridge service. Browser <code>window.print()</code> with a CSS receipt sheet is the fast fallback — ship that first, add the bridge later.</dd>
+      <dt>Watch out</dt>
+      <dd>Our order pipeline assumes <code>pending_payment</code> first. A counter sale is paid at creation, so <code>/orders/counter</code> must bypass the storefront payment gate without weakening the existing checkout token check.</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- Phase 3 -->
+<div class="phase">
+  <div class="phase-h">
+    <div class="n">3</div>
+    <div class="ttl">GST compliance — GSTIN, HSN, tax split, GSTR-1</div>
+    <div class="span">M · 2 weeks</div>
+  </div>
+  <div class="phase-b">
+    <p>Legal exposure, and cheap relative to the risk. Do this before any volume ramp.</p>
+    <dl class="kv">
+      <dt>Schema</dt>
+      <dd><code>Setting.tax.gstin</code>, <code>placeOfSupply</code> · <code>Product.hsn</code> · <code>Invoice.tax</code> → <code>{cgst, sgst, igst, cess, inclusive}</code>. Keep the old <code>rate</code>/<code>amount</code> fields during migration so existing invoices still render.</dd>
+      <dt>API</dt>
+      <dd><code>GET /api/reports/gstr1.csv?month=</code> · invoice PDF gains a tax-component table and GSTIN header</dd>
+      <dt>Logic</dt>
+      <dd>Intra-state (customer state == seller state) → CGST+SGST at rate/2. Inter-state → IGST at full rate. Default to intra-state when the customer's state is unknown, and flag it.</dd>
+      <dt>Watch out</dt>
+      <dd><code>computeInvoiceTotals</code> is covered by tests and its output must stay reproducible from stored lines. Extend the signature, don't change existing return shape.</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- Phase 4 -->
+<div class="phase">
+  <div class="phase-h">
+    <div class="n">4</div>
+    <div class="ttl">Coupon engine + prepaid wallet</div>
+    <div class="span">M · 2 weeks</div>
+  </div>
+  <div class="phase-b">
+    <p>Coupons first — the wallet's promotional mechanics depend on them. Both plug into the existing pricing pipeline.</p>
+    <dl class="kv">
+      <dt>New models</dt>
+      <dd><code>Coupon</code> (code, type: flat|percent, value, minSpend, maxDiscount, validFrom/To, usageLimit, perCustomerLimit, channels[], active) · <code>Wallet</code> (customer, balance) · <code>WalletTxn</code> (type: topup|spend|refund|expiry, amount, refOrder, mode, by)</dd>
+      <dt>API</dt>
+      <dd><code>POST /api/coupons/validate</code> (public, rate-limited) · <code>/api/admin/coupons</code> CRUD · <code>POST /api/wallet/:customerId/topup</code> · <code>GET /api/wallet/:customerId</code></dd>
+      <dt>Integration</dt>
+      <dd>Extend <code>utils/pricing.js</code> <code>computeTotals</code> with an optional <code>coupon</code> argument. Recompute server-side on order create — never trust a client-sent discount.</dd>
+      <dt>Watch out</dt>
+      <dd>Wallet is real money. Ledger must be append-only, balance derived, and every top-up needs a payment reference. Treat it with the same rigour as <code>Invoice.payments</code>.</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- Phase 5 -->
+<div class="phase">
+  <div class="phase-h">
+    <div class="n">5</div>
+    <div class="ttl">Messaging — WhatsApp + SMS, with automation triggers</div>
+    <div class="span">M · 2 weeks</div>
+  </div>
+  <div class="phase-b">
+    <p>Replace the <code>manual|export</code> dead end in <code>Campaign</code> with an actual send path, then hang automations off it.</p>
+    <dl class="kv">
+      <dt>Providers</dt>
+      <dd>WhatsApp Cloud API (template messages, approved templates) · an Indian SMS gateway with DLT template + sender-ID registration. Abstract behind one <code>messaging.send({channel, to, template, vars})</code> so providers are swappable.</dd>
+      <dt>New models</dt>
+      <dd><code>MessageTemplate</code> (name, channel, body, dltTemplateId, vars) · <code>MessageLog</code> (to, channel, template, status, providerId, error)</dd>
+      <dt>Triggers</dt>
+      <dd>Order confirmed · ready for pickup · out for delivery · birthday (from <code>Customer.importantDates</code>) · post-order feedback ask · win-back after N days idle</dd>
+      <dt>Watch out</dt>
+      <dd>DLT registration is paperwork, not code — start it on day one of this phase or the SMS half ships blocked. Respect <code>marketingConsent</code>; we already store it, so use it.</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- Phase 6 -->
+<div class="phase">
+  <div class="phase-h">
+    <div class="n">6</div>
+    <div class="ttl">Feedback, reviews &amp; day-end close</div>
+    <div class="span">S · 1.5 weeks</div>
+  </div>
+  <div class="phase-b">
+    <p>Three small, high-leverage closes. Group them because each is under a week and none blocks another.</p>
+    <dl class="kv">
+      <dt>Feedback</dt>
+      <dd><code>Feedback</code> model (order, customer, rating, answers[], comment, channel) · public <code>/feedback/:token</code> route · QR generated per order · negative rating (&le;3) auto-creates a <code>Task</code> assigned to the manager — reuses our existing task queue.</dd>
+      <dt>Reviews</dt>
+      <dd>Post-rating interstitial: 4–5 stars → Google review deep link; 1–3 → private form. Don't gate the public review, just route the happy ones.</dd>
+      <dt>Day-end</dt>
+      <dd><code>DayClose</code> model (date, expectedCash, countedCash, variance, byBreakdown, lockedAt) · <code>GET /api/reports/day-end?date=</code> · lock prevents further edits to that day's orders.</dd>
+      <dt>Staff reports</dt>
+      <dd>Surface <code>AuditLog</code> as reportable views: discounts given, cancellations, bill edits, per staff member. Data already exists; this is a controller plus a table.</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- Phase 7 -->
+<div class="phase">
+  <div class="phase-h">
+    <div class="n">7</div>
+    <div class="ttl">Procurement — vendors, purchase orders, wastage, expiry</div>
+    <div class="span">M · 2 weeks</div>
+  </div>
+  <div class="phase-b">
+    <p>Only worth building once Phase 1's ledger is live and has real usage data to reconcile against.</p>
+    <dl class="kv">
+      <dt>New models</dt>
+      <dd><code>Vendor</code> · <code>PurchaseOrder</code> (vendor, lines, status: draft|sent|received|partial, grn[]) · <code>Wastage</code> (ingredient, qty, reason, at)</dd>
+      <dt>Flow</dt>
+      <dd>Low-stock alert → suggested PO → send to vendor → receive goods → positive ledger entries with batch + expiry. Wastage writes negative entries tagged <code>reason: spoilage</code>.</dd>
+      <dt>Report</dt>
+      <dd>Item-wise consumption (finally possible), food cost % per product, wastage as % of purchases.</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- Phase 8 -->
+<div class="phase">
+  <div class="phase-h">
+    <div class="n">8</div>
+    <div class="ttl">Deferred — multi-outlet, aggregators, payroll</div>
+    <div class="span">XL · revisit at 3+ outlets</div>
+  </div>
+  <div class="phase-b">
+    <p>Deliberately not scheduled. Each is a large, invasive, or external-relationship-heavy build with no payoff at single-outlet scale.</p>
+    <dl class="kv">
+      <dt>Multi-outlet</dt>
+      <dd>Requires <code>outletId</code> on all 16 models plus a scoping layer in every controller. Do it as one deliberate migration, never incrementally.</dd>
+      <dt>Aggregators</dt>
+      <dd>Swiggy/Zomato partner onboarding is commercial, not just technical. Start the partnership conversation before writing the adapter.</dd>
+      <dt>Payroll</dt>
+      <dd>Do not build. Buy Attendo or a local provider; integrate attendance via API if needed.</dd>
+      <dt>Offline mode</dt>
+      <dd>Only if a real outlet experiences connectivity loss. A service-worker cache for the POS screen plus a local write queue is a 3-week project with nasty conflict semantics.</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2><span class="num">05</span>Where we're stronger</h2>
+
+<p>
+  Worth stating plainly, because a gap list read in isolation is demoralising and misleading.
+  Petpooja is a horizontal POS sold to 150,000+ outlets. We are a vertical product built for one
+  business model, and that buys real advantages they structurally can't match:
+</p>
+
+<div class="tw">
+<table>
+  <thead><tr><th>Area</th><th>Why ours is better</th></tr></thead>
+  <tbody>
+    <tr><td class="f">Brand &amp; storefront</td><td>Bespoke React front end with custom motion, typography, and a gallery. Theirs is a templated "business website" add-on. For a celebration brand, the site <em>is</em> the product.</td></tr>
+    <tr><td class="f">Custom cake workflow</td><td>A first-class <code>Enquiry</code> model with event date, guest count, flavours, design notes, reference images, budget band, quoting, and one-click conversion to order. Generic POS enquiry capture is a name and a phone number.</td></tr>
+    <tr><td class="f">B2B catalogue</td><td>Separate B2B pricing per variant plus a dedicated catalogue view. Petpooja's retail product handles B2B billing, not B2B merchandising.</td></tr>
+    <tr><td class="f">Catalogue control</td><td>Publish scheduling, draft/published states, SEO fields, archive, duplicate, bulk ops, CSV round-trip. Deeper than a typical POS menu master.</td></tr>
+    <tr><td class="f">Data ownership</td><td>Our own Mongo database, our own schema, our own API. No per-outlet SaaS fee, no vendor lock-in, no feature gated behind a plan tier.</td></tr>
+    <tr><td class="f">Audit rigour</td><td>Field-level <code>AuditLog</code> with old/new values on every mutation, plus a server-enforced permission matrix validated by tests. More granular than POS "user rights".</td></tr>
+    <tr><td class="f">Engineering hygiene</td><td>Vitest suites covering money flow, pricing, permissions, route authorization, payment sync, and invoice parity. Petpooja's internal quality is unknowable; ours is asserted in CI.</td></tr>
+    <tr><td class="f">Cost structure</td><td>No subscription. Marginal cost is hosting. Theirs scales per outlet per month, forever.</td></tr>
+    <tr><td class="f">Customisation speed</td><td>"Can the invoice show a cake photo?" is a one-day change here and a feature request there.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<!-- ============================================================ -->
+<h2><span class="num">06</span>Decisions I need from you</h2>
+
+<p>Four questions change the plan materially. Everything else I can proceed on.</p>
+
+<div class="tw">
+<table>
+  <thead><tr><th>#</th><th>Decision</th><th>Why it changes the plan</th></tr></thead>
+  <tbody>
+    <tr><td class="c">1</td><td class="f">Do we have (or plan) a physical counter?</td><td>If no, Phases 2 and 6's day-close drop to P2 and inventory becomes the sole P0. If yes, POS + KOT is the critical path and should start now.</td></tr>
+    <tr><td class="c">2</td><td class="f">Are we GST-registered today?</td><td>If yes, Phase 3 jumps to the front regardless of everything else — non-compliant invoices are a live liability, not a roadmap item.</td></tr>
+    <tr><td class="c">3</td><td class="f">Do we sell on Swiggy/Zomato?</td><td>If yes, aggregator ingestion and payout reconciliation move from Phase 8 to Phase 5 — commission leakage on 25% of revenue dwarfs most feature work.</td></tr>
+    <tr><td class="c">4</td><td class="f">Single outlet for the next 12 months?</td><td>If yes, I'd delete the entire multi-outlet domain from the roadmap and stop carrying that complexity. If no, the <code>outletId</code> migration should happen <em>early</em>, while the schema is small.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>
+  My recommendation, absent answers: <strong>Phase 1 → Phase 3 → Phase 2 → Phase 4 → Phase 5 → Phase 6 → Phase 7</strong>.
+  Inventory first because it's the only gap that silently costs money every single day. GST second
+  because it's a legal exposure with a bounded, well-understood fix. Counter POS third — it's the
+  largest build, and it's worth doing only once inventory and tax are solid underneath it.
+</p>
+
+<footer>
+  <p><strong>Sources.</strong> Our side: direct code reading of <code>cakestyles@b19f670</code> (models, controllers, routes, client screens, permission matrix, pricing and loyalty utilities). Their side: public product documentation.</p>
+  <ul class="srcs">
+    <li>petpooja.com — POSS overview, restaurant billing software, inventory management, reports &amp; analytics, online order management, CRM, app marketplace, integrations</li>
+    <li>petpooja.com/poss/bakery-pos-software — bakery-specific feature claims</li>
+    <li>petpooja.com/invoice — GST billing, inventory, GSTR, e-invoice/e-way bill</li>
+    <li>attendohr.com — attendance, shifts, leave, payroll (formerly Petpooja Payroll)</li>
+    <li>gostepwise.ai — task management (formerly Petpooja Tasks)</li>
+  </ul>
+  <p style="margin-top:16px">Feature names are Petpooja's own. Nothing here is copied from their source, which is closed and was never accessed.</p>
+</footer>
+
+</div>
+</body>
+</html>

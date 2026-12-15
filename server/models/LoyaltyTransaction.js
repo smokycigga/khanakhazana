@@ -1,3 +1,5 @@
+import "./base.js";
+
 import mongoose from "mongoose";
 
 const actorSchema = {

@@ -1,9 +1,12 @@
+import "./base.js";
+
 import mongoose from "mongoose";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS } from "../config/constants.js";
 
 const expenseSchema = new mongoose.Schema(
   {
     date: { type: String, required: true },
+    outlet: { type: mongoose.Schema.Types.ObjectId, ref: "Outlet", default: null, index: true },
     category: { type: String, enum: EXPENSE_CATEGORIES, required: true },
     description: { type: String, required: true },
     amount: { type: Number, required: true, min: 0 },

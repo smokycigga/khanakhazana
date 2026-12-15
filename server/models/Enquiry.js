@@ -1,3 +1,5 @@
+import "./base.js";
+
 import mongoose from "mongoose";
 import { ENQUIRY_STATUSES, ORDER_SOURCES } from "../config/constants.js";
 

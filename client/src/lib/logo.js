@@ -1,8 +1,14 @@
-// Cakestyles wordmark as data — the single source of truth for the logo.
+// Wordmark as data — the single source of truth for the logo.
 // Consumed by:
-//   - components/public/CakeStylesLogo.jsx (React SVG on the site)
+//   - components/public/DemoLogo.jsx (React SVG on the site)
 //   - lib/invoiceRender.js (rasterized onto invoice PDF/PNG headers)
 // Keep this file and the JSX in sync; both render identical markup.
+//
+// !! TODO(branding): the vector paths below are the ORIGINAL "Cakestyles"
+// !! letterforms. They were carried over verbatim during the product rename,
+// !! so the rendered logo still reads "Cakestyles". Replace LOGO_FILLED /
+// !! LOGO_STROKED with the new wordmark paths (or swap DemoLogo for a text
+// !! wordmark) before showing this product to anyone.
 
 export const LOGO_W = 1927;
 export const LOGO_H = 438;

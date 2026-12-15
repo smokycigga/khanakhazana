@@ -4,9 +4,9 @@
 # latency. No writes — nothing here can change shop data.
 set -u
 
-B="${1:-https://www.cakestyles.in}"
-EMAIL="${2:-owner@cakestyles.test}"
-PASS="${3:-Cakestyles@123}"
+B="${1:-https://www.demo.in}"
+EMAIL="${2:-owner@demo.test}"
+PASS="${3:-Demo@123}"
 
 TOKEN=$(curl -s -X POST "$B/api/auth/login" -H "Content-Type: application/json" \
   -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" --max-time 60 \

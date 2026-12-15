@@ -15,7 +15,17 @@ export default function Enquiries() {
   const [enquiries, setEnquiries] = useState(null);
   const [detail, setDetail] = useState(null);
   const [convertOpen, setConvertOpen] = useState(false);
-  const [convert, setConvert] = useState({ amount: "", type: "pickup", date: daysFromNow(7), depositAmount: "", depositMethod: "upi", balanceDueDate: "" });
+  const [convert, setConvert] = useState({
+    amount: "",
+    type: "pickup",
+    date: daysFromNow(7),
+    depositAmount: "",
+    depositMethod: "upi",
+    balanceDueDate: "",
+    line1: "",
+    city: "",
+    pincode: "",
+  });
   const [createOpen, setCreateOpen] = useState(false);
   const [newEnq, setNewEnq] = useState({ name: "", phone: "", eventDate: daysFromNow(7), guestCount: "", size: "", flavours: "", designNotes: "", budgetRange: "", source: "instagram" });
   const settings = useSettings();
@@ -52,13 +62,18 @@ export default function Enquiries() {
 
   const doConvert = async (e) => {
     e.preventDefault();
+    if (convert.type === "delivery" && (!convert.line1.trim() || !convert.city.trim() || !convert.pincode.trim())) {
+      return toast.error("Enter delivery address, city, and pincode");
+    }
     try {
       const { data } = await api.post(`/enquiries/${detail._id}/convert`, {
         amount: Number(convert.amount),
         fulfilment: {
           type: convert.type,
           date: convert.date,
-          ...(convert.type === "delivery" ? { address: { line1: detail.fulfilmentPref?.address || "As discussed", city: "", pincode: "" } } : {}),
+          ...(convert.type === "delivery"
+            ? { address: { line1: convert.line1.trim(), city: convert.city.trim(), pincode: convert.pincode.trim() } }
+            : {}),
         },
         ...(convert.depositAmount ? { deposit: { amount: Number(convert.depositAmount), method: convert.depositMethod } } : {}),
         ...(convert.balanceDueDate ? { balanceDueDate: convert.balanceDueDate } : {}),
@@ -181,7 +196,20 @@ export default function Enquiries() {
                 → View converted order {detail.convertedOrder.orderNumber}
               </Link>
             ) : (
-              <Button onClick={() => setConvertOpen(true)}>Convert to Order…</Button>
+              <Button
+                onClick={() => {
+                  setConvert((c) => ({
+                    ...c,
+                    type: detail.fulfilmentPref?.type || "pickup",
+                    line1: detail.fulfilmentPref?.address || "",
+                    city: "",
+                    pincode: "",
+                  }));
+                  setConvertOpen(true);
+                }}
+              >
+                Convert to Order…
+              </Button>
             )}
           </div>
         )}
@@ -223,6 +251,37 @@ export default function Enquiries() {
               <input type="date" min={daysFromNow(0)} value={convert.date} onChange={(e) => setConvert({ ...convert, date: e.target.value })} className={inputCls} required />
             </Field>
           </div>
+          {convert.type === "delivery" && (
+            <div className="space-y-3">
+              <Field label="Delivery address *">
+                <input
+                  value={convert.line1}
+                  onChange={(e) => setConvert({ ...convert, line1: e.target.value })}
+                  placeholder="Street / house no."
+                  className={inputCls}
+                  required
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="City *">
+                  <input
+                    value={convert.city}
+                    onChange={(e) => setConvert({ ...convert, city: e.target.value })}
+                    className={inputCls}
+                    required
+                  />
+                </Field>
+                <Field label="Pincode *">
+                  <input
+                    value={convert.pincode}
+                    onChange={(e) => setConvert({ ...convert, pincode: e.target.value })}
+                    className={inputCls}
+                    required
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Deposit (₹)">
               <input type="number" min="0" step="0.01" value={convert.depositAmount} onChange={(e) => setConvert({ ...convert, depositAmount: e.target.value })} className={inputCls} />

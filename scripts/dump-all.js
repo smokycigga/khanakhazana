@@ -1,4 +1,4 @@
-// Read-only: list every invoice and order in the cakestyles and test DBs.
+// Read-only: list every invoice and order in the demo and test DBs.
 import dns from "node:dns";
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
@@ -13,7 +13,7 @@ const toStr = (v) => (v ? String(v) : null);
 
 async function run() {
   const conn = await mongoose.connect(process.env.MONGO_URI);
-  for (const dbName of ["cakestyles", "test"]) {
+  for (const dbName of ["demo", "test"]) {
     const db = conn.connection.useDb(dbName);
     const invs = await db.collection("invoices").find({}).sort({ createdAt: 1 }).toArray();
     const ords = await db.collection("orders").find({}).sort({ createdAt: 1 }).toArray();

@@ -1,7 +1,7 @@
 import Order from "../models/Order.js";
 import Invoice from "../models/Invoice.js";
 import Expense from "../models/Expense.js";
-import Customer from "../models/Customer.js";
+import { currentOutletId } from "../models/base.js";
 import { protect, requirePerm } from "../middleware/auth.js";
 import { round2 } from "../utils/pricing.js";
 import { resolveRange, istDateString, addDaysIst, startOfIstDay, endOfIstDay } from "../utils/dates.js";
@@ -136,15 +136,20 @@ const buildMonthly = (allOrders, firstOrderByCustomer, monthsWanted, todayIst) =
 // with strict IST date boundaries instead of fighting aggregation timezones.
 export const dashboard = [protect, requirePerm("analytics:read"), async (req, res) => {
   const { from, to } = resolveRange(req.query);
+  const outletId = currentOutletId();
+  const outletFilter = outletId ? { outlet: outletId } : {};
 
   const [orders, invoices, expenses, previousOrders, allOrders] = await Promise.all([
-    Order.find({ createdAt: { $gte: from, $lte: to } }).populate("customer", "name"),
-    Invoice.find({ createdAt: { $gte: from, $lte: to }, status: { $ne: "cancelled" } }),
-    Expense.find({ date: { $gte: istDateString(from), $lte: istDateString(to) } }),
+    Order.find({ createdAt: { $gte: from, $lte: to }, ...outletFilter })
+      .sort({ createdAt: -1 })
+      .populate("customer", "name"),
+    Invoice.find({ createdAt: { $gte: from, $lte: to }, status: { $ne: "cancelled" }, ...outletFilter }),
+    Expense.find({ date: { $gte: istDateString(from), $lte: istDateString(to) }, ...outletFilter }),
     Order.find({
       createdAt: { $gte: new Date(2 * from.getTime() - to.getTime()), $lt: from },
+      ...outletFilter,
     }),
-    Order.find({ status: { $nin: EXCLUDED } }).select("createdAt customer grandTotal source items"),
+    Order.find({ status: { $nin: EXCLUDED }, ...outletFilter }).select("createdAt customer grandTotal source items"),
   ]);
 
   const active = orders.filter((o) => !EXCLUDED.includes(o.status));
@@ -159,6 +164,7 @@ export const dashboard = [protect, requirePerm("analytics:read"), async (req, re
   // New vs repeat: customers whose first-ever order falls in this range.
   const firstOrderByCustomer = new Map();
   for (const o of allOrders) {
+    if (!o.customer) continue;
     const key = String(o.customer);
     if (!firstOrderByCustomer.has(key) || o.createdAt < firstOrderByCustomer.get(key)) {
       firstOrderByCustomer.set(key, o.createdAt);
@@ -168,16 +174,20 @@ export const dashboard = [protect, requirePerm("analytics:read"), async (req, re
   let repeatCustomers = 0;
   const seen = new Set();
   for (const o of active) {
-    const key = String(o.customer);
+    if (!o.customer) continue;
+    const key = String(o.customer._id || o.customer);
     if (seen.has(key)) continue;
     seen.add(key);
     const first = firstOrderByCustomer.get(key);
-    if (first >= from && first <= to) newCustomers++;
+    if (first && first >= from && first <= to) newCustomers++;
     else repeatCustomers++;
   }
 
   // Outstanding across ALL unpaid invoices (not just period).
-  const unpaidInvoices = await Invoice.find({ status: { $in: ["issued", "partially_paid", "overdue"] } }).select("invoiceNumber customer balanceDue dueDate");
+  const unpaidInvoices = await Invoice.find({
+    status: { $in: ["issued", "partially_paid", "overdue"] },
+    ...outletFilter,
+  }).select("invoiceNumber customer balanceDue dueDate");
   const outstanding = round2(unpaidInvoices.reduce((s, i) => s + i.balanceDue, 0));
 
   // Sales trend by IST day.
@@ -217,13 +227,17 @@ export const dashboard = [protect, requirePerm("analytics:read"), async (req, re
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 10);
 
-  const customersBySpend = {};
+  const customersBySpend = new Map();
   for (const o of active) {
+    const customerId = o.customer ? String(o.customer._id || o.customer) : null;
     const name = o.customer?.name || o.customerSnapshot?.name || "Unknown";
-    customersBySpend[name] = round2((customersBySpend[name] || 0) + o.grandTotal);
+    const phone = o.customerSnapshot?.phone || "";
+    const key = customerId ? `id:${customerId}` : `guest:${name}:${phone}`;
+    const entry = customersBySpend.get(key) || { name, spend: 0 };
+    entry.spend = round2(entry.spend + o.grandTotal);
+    customersBySpend.set(key, entry);
   }
-  const topCustomers = Object.entries(customersBySpend)
-    .map(([name, spend]) => ({ name, spend }))
+  const topCustomers = [...customersBySpend.values()]
     .sort((a, b) => b.spend - a.spend)
     .slice(0, 10);
 
@@ -237,7 +251,8 @@ export const dashboard = [protect, requirePerm("analytics:read"), async (req, re
 
   const kpis = {
     grossSales,
-    netSales: round2(grossSales - refunds),
+    // `active` already excludes refunded/partially_refunded orders, so do not subtract `refunds` again.
+    netSales: grossSales,
     refunds: round2(refunds),
     orderCount: orders.length,
     activeOrderCount: active.length,

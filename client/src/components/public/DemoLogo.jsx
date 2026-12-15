@@ -3,7 +3,7 @@ import { LOGO_W, LOGO_H, LOGO_FILLED, LOGO_STROKED } from "../../lib/logo";
 // Renders the shared wordmark data (lib/logo.js) as an inline SVG. The invoice
 // renderer rasterizes the same data, so the site header and the invoice header
 // can never drift apart.
-export default function CakeStylesLogo({ className = "h-8 w-auto", color = "currentColor" }) {
+export default function DemoLogo({ className = "h-8 w-auto", color = "currentColor" }) {
   return (
     <svg
       viewBox={`0 0 ${LOGO_W} ${LOGO_H}`}

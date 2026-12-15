@@ -71,8 +71,8 @@ export default function ExpandableGallery() {
             </AnimatePresence>
             <div className="flex items-center gap-5">
               <h2 className="font-display text-2xl font-semibold tracking-tight text-[#461220] sm:text-3xl lg:text-4xl">A little sweetness on Instagram</h2>
-              <a href="https://www.instagram.com/cakestyles/" target="_blank" rel="noreferrer" className="group hidden items-center gap-1.5 text-xs font-semibold text-[#461220] transition-colors hover:text-[#c88242] sm:flex sm:text-sm">
-                Follow Us @cakestyles <ArrowRight size={16} className="text-[#c88242] transition-transform group-hover:translate-x-1" />
+              <a href="https://www.instagram.com/demo/" target="_blank" rel="noreferrer" className="group hidden items-center gap-1.5 text-xs font-semibold text-[#461220] transition-colors hover:text-[#c88242] sm:flex sm:text-sm">
+                Follow Us @demo <ArrowRight size={16} className="text-[#c88242] transition-transform group-hover:translate-x-1" />
               </a>
             </div>
           </div>

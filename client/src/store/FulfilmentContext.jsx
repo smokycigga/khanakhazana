@@ -45,6 +45,13 @@ const defaultFulfilment = () => {
 
 const cleanString = (value) => (typeof value === "string" ? value : "");
 
+// Avoid Number(null) === 0 or Number("") === 0 turning unset coordinates into (0, 0).
+const toOptionalFinite = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+};
+
 const normaliseFulfilment = (value) => {
   const fallback = defaultFulfilment();
   const source = value && typeof value === "object" ? value : {};
@@ -59,8 +66,8 @@ const normaliseFulfilment = (value) => {
       line2: cleanString(address.line2),
       city: cleanString(address.city),
       pincode: cleanString(address.pincode),
-      latitude: Number.isFinite(Number(address.latitude)) ? Number(address.latitude) : null,
-      longitude: Number.isFinite(Number(address.longitude)) ? Number(address.longitude) : null,
+      latitude: toOptionalFinite(address.latitude),
+      longitude: toOptionalFinite(address.longitude),
       distanceKm: Math.max(0, Number(address.distanceKm) || 0),
     },
     confirmed: source.confirmed === true,
@@ -154,9 +161,11 @@ export function FulfilmentProvider({ children }) {
       ...current,
       address: {
         ...current.address,
-        [field]: ["latitude", "longitude", "distanceKm"].includes(field)
-          ? (Number.isFinite(Number(value)) ? Number(value) : null)
-          : cleanString(value),
+        [field]: ["latitude", "longitude"].includes(field)
+          ? toOptionalFinite(value)
+          : field === "distanceKm"
+            ? Math.max(0, Number(value) || 0)
+            : cleanString(value),
       },
     }));
   }, []);

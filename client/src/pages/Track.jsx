@@ -14,7 +14,7 @@ export default function Track() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    document.title = "Track Order — Cakestyles";
+    document.title = "Track Order — Demo";
   }, []);
 
   const search = async (e) => {

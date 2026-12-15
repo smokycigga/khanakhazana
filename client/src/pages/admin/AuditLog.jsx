@@ -22,9 +22,10 @@ export default function AuditLog() {
   };
 
   useEffect(() => {
-    load();
+    const timer = setTimeout(load, 250);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entity]);
+  }, [search, entity]);
 
   return (
     <div>
@@ -33,7 +34,7 @@ export default function AuditLog() {
       <div className="grid sm:grid-cols-2 gap-2 mb-5">
         <div className="relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-cocoa-400" />
-          <input value={search} onChange={(e) => { setSearch(e.target.value); setTimeout(load, 250); }} placeholder="Search action or actor…" className={`${inputCls} pl-10`} />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search action or actor…" className={`${inputCls} pl-10`} />
         </div>
         <select value={entity} onChange={(e) => setEntity(e.target.value)} className={inputCls}>
           <option value="">All entities</option>

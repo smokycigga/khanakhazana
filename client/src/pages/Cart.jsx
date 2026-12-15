@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Clock3, MapPin, ShoppingBag, Store, Tag, Trash2, Truck, X } from "lucide-react";
+import { ArrowLeft, Clock3, MapPin, ShoppingBag, Store, Trash2, Truck, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { useCart } from "../store/CartContext";
 import { useSettings } from "../store/SettingsContext";
 import { useFulfilment } from "../store/FulfilmentContext";
 import { inr } from "../lib/format";
+import { orderTotalsPreview } from "../lib/invoiceTotals";
 import { sizedImage } from "../lib/productImage";
 import SlotPicker from "../components/public/SlotPicker";
 import QuantityStepper from "../components/public/QuantityStepper";
@@ -20,14 +21,24 @@ export default function Cart() {
   const navigate = useNavigate();
   const [slotOpen, setSlotOpen] = useState(false);
   const maxPrepHours = cart.reduce((max, item) => Math.max(max, item.prepTimeHours || 0), 0);
-  // Delivery is priced by distance (₹18/km), the same way Checkout quotes it and
-  // the server stores it. The old flat fee / free-over rule was unused by the
-  // backend, so the cart showed a different amount than the checkout or the order.
-  const deliveryFee = type === "delivery" && settings?.delivery?.enabled
-    ? Math.ceil(Number(address.distanceKm) || 0) * 18
+  // Mirrors calculateDeliveryFee on the server and Checkout.jsx so cart,
+  // checkout, and placed order agree on the delivery fee, tax, and total.
+  const delivery = settings?.delivery || {};
+  const freeOver = Number(delivery.freeOver) || 0;
+  const flatFee = Number(delivery.fee) || 0;
+  const deliveryFee = type === "delivery" && delivery.enabled
+    ? freeOver > 0 && totalPrice >= freeOver
+      ? 0
+      : flatFee > 0
+        ? flatFee
+        : Math.ceil(Number(address.distanceKm) || 0) * 18
     : 0;
-  const tax = settings?.tax?.enabled && !settings.tax.inclusive ? (totalPrice * settings.tax.rate) / 100 : 0;
-  const total = totalPrice + deliveryFee + tax;
+  const { taxTotal: tax, grandTotal: total } = orderTotalsPreview({
+    subtotal: totalPrice,
+    deliveryFee,
+    taxRate: settings?.tax?.enabled ? settings.tax.rate : 0,
+    taxInclusive: Boolean(settings?.tax?.inclusive),
+  });
 
   if (cart.length === 0) return <div className="mx-auto max-w-xl px-4 py-24 text-center"><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-wine-50 text-wine-600"><ShoppingBag className="h-7 w-7" /></span><h1 className="mt-5 font-display text-3xl font-semibold text-wine-800">Your cart is empty</h1><p className="mt-2 text-sm text-cocoa-500">Something sweet is waiting on the menu.</p><Link to="/menu" className="mt-6 inline-block rounded-full bg-wine-700 px-6 py-3 text-sm font-semibold text-white">Browse menu</Link></div>;
 
@@ -41,7 +52,7 @@ export default function Cart() {
 
   return (
     <div className="mx-auto min-h-screen max-w-xl px-4 pb-8 pt-5 sm:px-6">
-      <div className="mb-8 flex items-center gap-4"><Link to="/menu" className="rounded-full border border-wine-100 bg-white p-2.5 text-wine-700"><ArrowLeft className="h-5 w-5" /></Link><div><h1 className="font-display text-3xl font-semibold text-wine-800">Your order</h1><p className="text-xs text-cocoa-400">from Cakestyles</p></div></div>
+      <div className="mb-8 flex items-center gap-4"><Link to="/menu" className="rounded-full border border-wine-100 bg-white p-2.5 text-wine-700"><ArrowLeft className="h-5 w-5" /></Link><div><h1 className="font-display text-3xl font-semibold text-wine-800">Your order</h1><p className="text-xs text-cocoa-400">from Demo</p></div></div>
 
       <div className="divide-y divide-wine-100 border-y border-wine-100">
         {cart.map((item) => {
@@ -53,9 +64,7 @@ export default function Cart() {
 
       <button onClick={() => setSlotOpen(true)} className="mt-5 flex w-full items-center justify-between rounded-2xl border border-wine-100 bg-white p-4 text-left shadow-sm"><span className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-full bg-wine-50 text-wine-700">{type === "delivery" ? <Truck className="h-4 w-4" /> : <Store className="h-4 w-4" />}</span><span><span className="block text-xs font-semibold uppercase tracking-wide text-wine-600">{type === "delivery" ? "Delivery" : "Pickup"} slot</span><span className="block text-xs text-cocoa-500">{prettyDate(date)} · {slot || "Select a time"}</span></span></span><span className="text-xs font-semibold text-wine-700">Change</span></button>
 
-      <div className="mt-10 border-y border-wine-100 py-4"><button className="flex w-full items-center justify-between text-sm text-cocoa-700"><span className="inline-flex items-center gap-2"><Tag className="h-4 w-4" /> Apply coupon</span><span>›</span></button></div>
-
-      <div className="space-y-2 py-5 text-sm"><div className="flex justify-between text-cocoa-500"><span>Item subtotal</span><span>{inr(totalPrice)}</span></div>{settings?.tax?.enabled && <div className="flex justify-between text-cocoa-500"><span>{settings.tax.label} {settings.tax.rate ? `(${settings.tax.rate}%)` : ""}</span><span>{settings.tax.inclusive ? "Included" : inr(tax)}</span></div>}{type === "delivery" && <div className="flex justify-between text-cocoa-500"><span>Delivery charges</span><span>{deliveryFee ? inr(deliveryFee) : "Free"}</span></div>}<div className="flex justify-between border-t border-wine-100 pt-3 text-xl font-semibold text-cocoa-900"><span>To pay</span><span>{inr(total)}</span></div></div>
+      <div className="mt-6 space-y-2 border-t border-wine-100 py-5 text-sm"><div className="flex justify-between text-cocoa-500"><span>Item subtotal</span><span>{inr(totalPrice)}</span></div>{settings?.tax?.enabled && <div className="flex justify-between text-cocoa-500"><span>{settings.tax.label} {settings.tax.rate ? `(${settings.tax.rate}%)` : ""}</span><span>{settings.tax.inclusive ? "Included" : inr(tax)}</span></div>}{type === "delivery" && <div className="flex justify-between text-cocoa-500"><span>Delivery charges</span><span>{deliveryFee ? inr(deliveryFee) : "Free"}</span></div>}<div className="flex justify-between border-t border-wine-100 pt-3 text-xl font-semibold text-cocoa-900"><span>To pay</span><span>{inr(total)}</span></div></div>
       <button onClick={() => setSlotOpen(true)} className="w-full rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-emerald-800">Proceed</button>
       {confirmed && <p className="mt-2 text-center text-[11px] text-cocoa-400">Your selected slot is confirmed for this checkout.</p>}
 

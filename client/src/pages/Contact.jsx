@@ -9,7 +9,7 @@ export default function Contact() {
   const [sent, setSent] = useState(false);
 
   useEffect(() => {
-    document.title = "Contact — Cakestyles";
+    document.title = "Contact — Demo";
   }, []);
 
   return (

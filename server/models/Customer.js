@@ -1,3 +1,5 @@
+import "./base.js";
+
 import mongoose from "mongoose";
 
 const customerSchema = new mongoose.Schema(
@@ -35,8 +37,8 @@ const customerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// One profile per phone number.
-customerSchema.index({ phone: 1 }, { unique: true });
+// One profile per phone number per tenant.
+customerSchema.index({ tenant: 1, phone: 1 }, { unique: true });
 
 export default mongoose.model("Customer", customerSchema);
 

@@ -6,8 +6,9 @@ import Razorpay from "razorpay";
 import Order from "../models/Order.js";
 import { validate } from "../middleware/validate.js";
 import { writeAudit } from "../utils/audit.js";
-import { sumPayments, paymentStatusFor } from "../utils/pricing.js";
+import { sumPayments, paymentStatusFor, round2 } from "../utils/pricing.js";
 import { syncPaymentToInvoice } from "../utils/paymentSync.js";
+import { syncStockForOrderStatus } from "../utils/inventory.js";
 
 const objectIdSchema = z.string().refine(
   (value) => /^[a-f\d]{24}$/i.test(value) && mongoose.isValidObjectId(value),
@@ -78,9 +79,12 @@ const validateGuestPaymentOrder = (order, checkoutToken) => {
   return null;
 };
 
+const dueAmount = (order) =>
+  Math.max(0, round2((Number(order.grandTotal) || 0) - (Number(order.amountPaid) || 0)));
+
 const razorpayOrderResponse = (order, keyId) => ({
   rpOrderId: order.payment.razorpayOrderId,
-  amount: Math.round(order.grandTotal * 100),
+  amount: Math.round(dueAmount(order) * 100),
   keyId,
   orderNumber: order.orderNumber,
   customer: order.customerSnapshot,
@@ -103,12 +107,13 @@ export const createRazorpayOrder = [validate(createSchema), async (req, res) => 
   if (order.payment.razorpayOrderId) {
     return res.json(razorpayOrderResponse(order, config.keyId));
   }
-  if (order.payment.status === "paid" || order.status !== "pending_payment") {
+  const remaining = dueAmount(order);
+  if (order.payment.status === "paid" || order.status !== "pending_payment" || remaining <= 0.001) {
     return res.status(400).json({ message: "Order is already paid" });
   }
 
   const rpOrder = await razorpayClient(config).orders.create({
-    amount: Math.round(order.grandTotal * 100),
+    amount: Math.round(remaining * 100),
     currency: "INR",
     receipt: order.orderNumber,
   });
@@ -158,43 +163,81 @@ export const verifyPayment = [validate(verifySchema), async (req, res) => {
     return res.status(400).json({ message: "Payment signature verification failed" });
   }
 
-  order.payment.razorpayPaymentId = razorpay_payment_id;
-  if (!order.payment.payments.some((payment) => payment.ref === razorpay_payment_id)) {
-    order.payment.payments.push({
-      amount: order.grandTotal,
-      method: "razorpay",
-      ref: razorpay_payment_id,
-      note: "Online payment via Razorpay",
-      recordedBy: { name: "razorpay" },
-    });
-  }
-  order.amountPaid = sumPayments(order.payment.payments);
-  order.payment.status = paymentStatusFor(order.grandTotal, order.amountPaid);
-
-  if (order.status === "pending_payment") {
-    order.status = "confirmed";
-    order.statusHistory.push({ status: "confirmed", note: "Payment verified" });
-  }
-
-  await order.save();
-
-  // No-op unless the order was invoiced before it was paid online, in which
-  // case the invoice must not keep showing the balance as outstanding.
-  await syncPaymentToInvoice(order, {
-    amount: order.grandTotal,
+  const paidAmount = dueAmount(order);
+  const alreadyRecorded = order.payment.payments.some((payment) => payment.ref === razorpay_payment_id);
+  const willPush = paidAmount > 0.001 && !alreadyRecorded;
+  const paymentEntry = {
+    amount: paidAmount,
     method: "razorpay",
     ref: razorpay_payment_id,
     note: "Online payment via Razorpay",
-  });
+    recordedBy: { name: "razorpay" },
+  };
+  const nextPayments = willPush ? [...order.payment.payments, paymentEntry] : order.payment.payments;
+  const nextAmountPaid = sumPayments(nextPayments);
+  const nextPaymentStatus = paymentStatusFor(order.grandTotal, nextAmountPaid);
+  const previousStatus = order.status;
+  const shouldConfirm = previousStatus === "pending_payment" && nextPaymentStatus === "paid";
+
+  const updateDoc = {
+    $set: {
+      "payment.razorpayPaymentId": razorpay_payment_id,
+      "payment.status": nextPaymentStatus,
+      amountPaid: nextAmountPaid,
+      ...(shouldConfirm ? { status: "confirmed" } : {}),
+    },
+  };
+  const pushDoc = {};
+  if (willPush) pushDoc["payment.payments"] = paymentEntry;
+  if (shouldConfirm) pushDoc.statusHistory = { status: "confirmed", note: "Payment verified" };
+  if (Object.keys(pushDoc).length > 0) updateDoc.$push = pushDoc;
+
+  // Claim razorpayPaymentId atomically so concurrent callbacks cannot double-sync
+  // the invoice or deduct stock twice.
+  const claimed = await Order.findOneAndUpdate(
+    {
+      _id: order._id,
+      "payment.razorpayPaymentId": { $in: ["", null] },
+    },
+    updateDoc,
+    { new: true }
+  );
+
+  if (!claimed) {
+    const latest = await Order.findById(order._id);
+    if (latest?.payment?.razorpayPaymentId === razorpay_payment_id && latest.payment.status === "paid") {
+      return res.json({ ok: true, orderNumber: latest.orderNumber, status: latest.status });
+    }
+    return res.status(409).json({ message: "A different payment is already recorded for this order" });
+  }
+
+  if (shouldConfirm) {
+    try {
+      await syncStockForOrderStatus(claimed, previousStatus, { name: "razorpay" });
+    } catch (err) {
+      console.error("Stock sync failed for order", claimed.orderNumber, err.message);
+    }
+  }
+
+  // No-op unless the order was invoiced before it was paid online, in which
+  // case the invoice must not keep showing the balance as outstanding.
+  if (willPush) {
+    await syncPaymentToInvoice(claimed, {
+      amount: paidAmount,
+      method: "razorpay",
+      ref: razorpay_payment_id,
+      note: "Online payment via Razorpay",
+    });
+  }
 
   await writeAudit({
     actorName: "razorpay",
     action: "order.payment.verified",
     entity: "Order",
-    entityId: order._id,
-    meta: `${order.orderNumber}: ₹${order.grandTotal} (ref ${razorpay_payment_id})`,
+    entityId: claimed._id,
+    meta: `${claimed.orderNumber}: ₹${paidAmount} (ref ${razorpay_payment_id})`,
   });
 
-  res.json({ ok: true, orderNumber: order.orderNumber, status: order.status });
+  res.json({ ok: true, orderNumber: claimed.orderNumber, status: claimed.status });
 }];
 

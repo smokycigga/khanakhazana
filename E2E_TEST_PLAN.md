@@ -1,4 +1,4 @@
-# Cakestyles End-to-End Test Plan
+# Demo End-to-End Test Plan
 
 ## Prerequisites
 - MongoDB Atlas cluster must be running and accessible
@@ -12,7 +12,7 @@
 cd server
 npm start
 ```
-Expected: `🧁 Cakestyles server running on port 5000`
+Expected: `🧁 Demo server running on port 5000`
 
 ### 2. Start Frontend
 ```bash
@@ -41,8 +41,8 @@ curl http://localhost:5000/api/health
 **Steps**:
 1. Navigate to: `http://localhost:5173/admin/login`
 2. Enter credentials:
-   - Email: `owner@cakestyles.test`
-   - Password: `Cakestyles@123`
+   - Email: `owner@demo.test`
+   - Password: `Demo@123`
 3. Click "Sign in"
 
 **Expected**: Redirect to admin dashboard with JWT token stored
@@ -51,7 +51,7 @@ curl http://localhost:5000/api/health
 ```bash
 curl -X POST http://localhost:5000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"owner@cakestyles.test","password":"Cakestyles@123"}'
+  -d '{"email":"owner@demo.test","password":"Demo@123"}'
 ```
 **Expected Response**: `{"token":"jwt_token_here","user":{...}}`
 
@@ -198,7 +198,7 @@ curl http://localhost:5000/api/products
 # First get auth token
 TOKEN=$(curl -s -X POST http://localhost:5000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"owner@cakestyles.test","password":"Cakestyles@123"}' \
+  -d '{"email":"owner@demo.test","password":"Demo@123"}' \
   | grep -o '"token":"[^"]*' | cut -d'"' -f4)
 
 # Then fetch orders
@@ -407,7 +407,7 @@ npm run dev
 ## Production Testing
 
 Once local tests pass, repeat key tests on production:
-- URL: https://cakestyles.vercel.app
-- Admin: https://cakestyles.vercel.app/admin/login
+- URL: https://demo.vercel.app
+- Admin: https://demo.vercel.app/admin/login
 
 **Note**: Production uses the same MongoDB database, so products/orders created locally will appear in production and vice versa.

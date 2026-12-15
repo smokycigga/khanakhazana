@@ -6,7 +6,7 @@ if (!process.env.MONGO_URI) {
 }
 
 // Cache the connection globally so warm serverless invocations reuse it.
-const cached = global.cakestylesMongoose || { conn: null, promise: null };
+const cached = global.demoMongoose || { conn: null, promise: null };
 
 const connectDB = async () => {
   if (cached.conn) return cached.conn;
@@ -21,7 +21,7 @@ const connectDB = async () => {
   }
 
   cached.conn = await cached.promise;
-  global.cakestylesMongoose = cached;
+  global.demoMongoose = cached;
   return cached.conn;
 };
 

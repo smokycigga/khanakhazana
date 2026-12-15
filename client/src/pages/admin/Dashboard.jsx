@@ -5,7 +5,7 @@ import {
   BarChart, Bar, PieChart, Pie, Cell, Legend,
 } from "recharts";
 import { RefreshCw } from "lucide-react";
-import api from "../../lib/api";
+import api, { errMsg } from "../../lib/api";
 import { inr } from "../../lib/format";
 import { ORDER_STATUS_META, SOURCE_LABELS } from "../../lib/meta";
 import { PageHeader, StatCard, Spinner, Badge, Th, Td, TableWrap, Button } from "../../components/admin/ui";
@@ -58,22 +58,35 @@ export default function AdminDashboard() {
   const [to, setTo] = useState("");
   const [months, setMonths] = useState(6);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const load = (r = range, f = from, t = to, m = months) => {
     setLoading(true);
     const params = r === "custom" && f && t ? { from: f, to: t, months: m } : { range: r, months: m };
     api
       .get("/dashboard", { params })
-      .then((res) => setData(res.data))
-      .catch(() => {})
+      .then((res) => {
+        setData(res.data);
+        setError("");
+      })
+      .catch((err) => {
+        setData(null);
+        setError(errMsg(err));
+      })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     api
       .get("/dashboard", { params: { range: "30d", months: 6 } })
-      .then((res) => setData(res.data))
-      .catch(() => {})
+      .then((res) => {
+        setData(res.data);
+        setError("");
+      })
+      .catch((err) => {
+        setData(null);
+        setError(errMsg(err));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -118,8 +131,13 @@ export default function AdminDashboard() {
         }
       />
 
-      {loading || !data ? (
+      {loading ? (
         <Spinner />
+      ) : error || !data ? (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700 flex items-center justify-between gap-4">
+          <span>{error || "Could not load dashboard metrics."}</span>
+          <Button variant="outline" onClick={() => load()}>Retry</Button>
+        </div>
       ) : (
         <>
           {/* KPI cards */}

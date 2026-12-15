@@ -1,5 +1,8 @@
 import { z } from "zod";
 import Media from "../models/Media.js";
+import Tenant from "../models/Tenant.js";
+import { currentTenantId } from "../models/base.js";
+import { NO_TENANT } from "../middleware/tenantContext.js";
 import { protect, requirePerm } from "../middleware/auth.js";
 import { validate } from "../middleware/validate.js";
 import { isConfigured, uploadImage, deliveryUrl } from "../utils/cloudinary.js";
@@ -58,7 +61,17 @@ export const upload = [protect, requirePerm("catalog:write"), validate(uploadSch
 
   const media = await Media.create({ mimeType, data, size: data.length, alt: req.body.alt || "" });
 
-  res.status(201).json({ id: media._id, url: `/api/media/${media._id}` });
+  // In multi-tenant deployments, <img> tags do not carry Authorization or
+  // x-tenant headers; include ?tenant=<slug> so the storefront can load the image
+  // even when accessed via query-based tenant routing.
+  const tenantId = currentTenantId();
+  let tenantQuery = "";
+  if (tenantId && tenantId !== NO_TENANT) {
+    const tenant = await Tenant.findById(tenantId).select("slug").lean();
+    if (tenant?.slug) tenantQuery = `?tenant=${encodeURIComponent(tenant.slug)}`;
+  }
+
+  res.status(201).json({ id: media._id, url: `/api/media/${media._id}${tenantQuery}` });
 }];
 
 export const serve = async (req, res) => {
@@ -85,5 +98,6 @@ export const serve = async (req, res) => {
   res.setHeader("Cache-Control", "public, max-age=31536000, immutable, s-maxage=31536000");
   res.setHeader("CDN-Cache-Control", "public, s-maxage=31536000");
   res.setHeader("Vercel-CDN-Cache-Control", "public, s-maxage=31536000");
+  res.vary(["x-tenant", "Host"]);
   res.send(media.data);
 };

@@ -167,7 +167,7 @@ describe("settleInFull (Mark Paid)", () => {
     payments: [],
     ...overrides,
   });
-  const user = { _id: "u1", name: "Cakestyles Owner" };
+  const user = { _id: "u1", name: "Demo Owner" };
 
   it("settles the outstanding balance so status and money agree", () => {
     const inv = invoice();
@@ -177,7 +177,7 @@ describe("settleInFull (Mark Paid)", () => {
     expect(inv.balanceDue).toBe(0);
     expect(inv.payments).toHaveLength(1);
     expect(inv.payments[0]).toMatchObject({ amount: 800, method: "other", ref: "Marked paid" });
-    expect(inv.payments[0].recordedBy).toEqual({ userId: "u1", name: "Cakestyles Owner" });
+    expect(inv.payments[0].recordedBy).toEqual({ userId: "u1", name: "Demo Owner" });
   });
 
   it("adds to payments already recorded instead of double-counting", () => {
